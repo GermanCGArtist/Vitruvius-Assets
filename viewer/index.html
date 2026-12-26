@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vitruvius HDA Viewer</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">V</div>
+        <div>
+          Vitruvius HDA Viewer
+          <small>· parametric .vgs / .lasm / .py</small>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-share" class="btn" title="Copy shareable URL with current parameter values">Share Link</button>
+        <button id="btn-export-json" class="btn" title="Download current parameters as JSON">Params JSON</button>
+        <button id="btn-export-src" class="btn" title="Download source file with current parameter defaults applied">Export Source</button>
+        <button id="btn-screenshot" class="btn" title="Save PNG screenshot of the viewport">Screenshot</button>
+        <a class="btn" href="https://github.com/GermanCGArtist/Vitruvius-Assets" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left: Asset browser -->
+      <aside class="panel panel-left">
+        <div class="panel-head">
+          <span>Assets</span>
+          <span id="asset-count" class="mono">0</span>
+        </div>
+        <div class="panel-scroll">
+          <input id="asset-search" class="search-input" type="search" placeholder="Filter assets…" aria-label="Filter assets">
+          <label id="dropzone" class="dropzone" for="local-file">
+            Drop or click to open local <strong>.vgs</strong>, <strong>.lasm</strong>, or <strong>.py</strong>
+            <input id="local-file" type="file" accept=".vgs,.lasm,.py,.json,.txt" hidden>
+          </label>
+          <div id="asset-list"></div>
+        </div>
+      </aside>
+
+      <!-- Center: 3D Viewport + bottom drawer -->
+      <main class="center-col">
+        <div class="viewport-bar">
+          <div class="bar-group">
+            <button data-cam="iso" class="btn sm">Iso</button>
+            <button data-cam="front" class="btn sm">Front</button>
+            <button data-cam="right" class="btn sm">Right</button>
+            <button data-cam="top" class="btn sm">Top</button>
+            <button data-cam="fit" class="btn sm">Fit</button>
+          </div>
+          <div class="slice-box" title="Slice visible Y range to inspect interiors">
+            <span>Y</span>
+            <input id="slice-min" type="range" min="0" max="1" value="0">
+            <input id="slice-max" type="range" min="0" max="1" value="1">
+            <span id="slice-label" class="mono">all</span>
+          </div>
+          <div class="bar-group">
+            <button id="tog-grid" class="btn sm active">Grid</button>
+            <button id="tog-axes" class="btn sm active">Axes</button>
+            <button id="tog-edges" class="btn sm active">Edges</button>
+            <button id="tog-spin" class="btn sm">Spin</button>
+          </div>
+        </div>
+
+        <div id="viewport-stage" class="viewport-stage">
+          <div class="hud-top-left">
+            <div id="hud-asset" class="hud-pill">Select an asset…</div>
+            <div id="hud-stats" class="hud-pill" style="display:none"></div>
+          </div>
+          <div class="hud-bottom-left">
+            <div id="hud-hover" class="hud-pill" style="display:none"></div>
+          </div>
+          <div id="status-banner" class="status-banner hidden"></div>
+        </div>
+
+        <section id="bottom-drawer" class="bottom-drawer collapsed">
+          <div class="drawer-tabs">
+            <div class="bar-group">
+              <button data-tab="palette" class="btn sm active">Materials</button>
+              <button data-tab="console" class="btn sm">Console</button>
+              <button data-tab="source" class="btn sm">Source</button>
+            </div>
+            <button id="btn-drawer-toggle" class="btn sm">Expand ▴</button>
+          </div>
+          <div id="drawer-body" class="drawer-body"></div>
+        </section>
+      </main>
+
+      <!-- Right: HDA Parameters -->
+      <aside class="panel panel-right">
+        <div class="panel-head">
+          <span>HDA Parameters</span>
+          <span id="param-count" class="mono">0</span>
+        </div>
+        <div class="param-toolbar">
+          <label><input id="auto-eval" type="checkbox" checked> Live evaluate</label>
+          <div class="bar-group">
+            <button id="btn-reset" class="btn sm" title="Reset all parameters to defaults">Reset</button>
+            <button id="btn-eval" class="btn sm primary">Evaluate</button>
+          </div>
+        </div>
+        <div id="param-panel" class="panel-scroll">
+          <div class="param-tip" style="padding:8px;">Loading catalog…</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <datalist id="mc-blocks"></datalist>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

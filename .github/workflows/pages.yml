@@ -1,0 +1,60 @@
+name: Deploy HDA Viewer to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Stage static site
+        run: |
+          mkdir -p _site/viewer _site/assets
+          cp -r viewer/* _site/viewer/
+          cp -r assets/* _site/assets/
+          rm -rf _site/viewer/test
+          cat <<'EOF' > _site/index.html
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="refresh" content="0; url=./viewer/">
+            <title>Vitruvius HDA Viewer</title>
+            <script>location.replace("./viewer/" + location.search + location.hash);</script>
+          </head>
+          <body style="background:#111419;color:#d6dce6;font-family:system-ui,sans-serif;padding:2rem;">
+            Redirecting to <a href="./viewer/" style="color:#6ea8fe;">Vitruvius HDA Viewer</a>…
+          </body>
+          </html>
+          EOF
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

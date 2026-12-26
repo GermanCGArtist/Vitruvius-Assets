@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "title": "Vitruvius Assets",
+  "description": "Procedural HDA generators (.vgs / .py) for Vitruvius & Liskov servers.",
+  "assets": [
+    {
+      "id": "dam_generator",
+      "name": "Dam Generator",
+      "category": "Infrastructure",
+      "engine": "native",
+      "file": "dam_generator/dam_generator_hda.vgs",
+      "description": "Stepped embankment & bridge abutment generator with 6 layout modes, Enderman-safe backing layers, corner bevel styles, road/rail cutout, and group-tagged weathering.",
+      "tags": ["native", "infrastructure", "dam", "embankment", "parametric"]
+    },
+    {
+      "id": "brutalist_bot_base",
+      "name": "Brutalist Bot Base",
+      "category": "Bot Bases",
+      "engine": "native",
+      "file": "brutalist_bot_base/brutalist_bot_base_hda.vgs",
+      "description": "Mirror-symmetric 31×31 brutalist diagrid bot base on stilts with chamfered columns, double-chest dump stories, bed stories, crown canopy, and swappable stair/joint materials.",
+      "tags": ["native", "bot-base", "brutalist", "diagrid", "storage"]
+    },
+    {
+      "id": "manhattan_bot_base_stilts",
+      "name": "Manhattan Bot Base (Stilts)",
+      "category": "Bot Bases",
+      "engine": "native",
+      "file": "manhattan_bot_base_stilts/manhattan_bot_base_stilts.vgs",
+      "description": "Pure native-node 32×32 Manhattan bot base on adjustable stilts with switchback staircases, elevated ops hub, bed stories, and bulk double-chest storage.",
+      "tags": ["native", "bot-base", "stilts", "manhattan"]
+    },
+    {
+      "id": "manhattan_bot_base",
+      "name": "Manhattan Bot Base (Python)",
+      "category": "Bot Bases",
+      "engine": "python",
+      "file": "manhattan_bot_base/manhattan_bot_base.vgs",
+      "description": "Parametric 32×32 (2×2 chunk) multi-story fleet base driven by bot count and target bulk storage capacity, with configurable clearance, dual stairwells, and palette.",
+      "tags": ["python", "bot-base", "manhattan", "storage"]
+    },
+    {
+      "id": "custom_tree_generator",
+      "name": "Tree & Shrub Generator",
+      "category": "Nature",
+      "engine": "python",
+      "file": "custom_tree_generator/custom_tree_generator.py",
+      "description": "Procedural trees and shrubs across 6 species (Oak, Pine, Willow, Ancient, Pale Oak, Birch) with bark gradients, roots, canopy spread, and optional overrides.",
+      "tags": ["python", "nature", "tree", "foliage"]
+    },
+    {
+      "id": "ribbon_tower_generator",
+      "name": "Twisted Ribbon Tower",
+      "category": "Architecture",
+      "engine": "python",
+      "file": "ribbon_tower_generator/ribbon_tower_generator.vgs",
+      "description": "Superellipse twisting ribbon skyscraper with configurable ribbon sides, floor stripes, optional glass diagrid, sky lobby, core cutout, workstation pods, and arched crown.",
+      "tags": ["python", "architecture", "skyscraper", "tower"],
+      "extras": ["ribbon_tower_generator/ribbon_tower_generator.py"]
+    },
+    {
+      "id": "skyscraper_generator",
+      "name": "Skyscraper Generator",
+      "category": "Architecture",
+      "engine": "python",
+      "file": "skyscraper_generator/skyscraper_generator.vgs",
+      "description": "Polygonal twisting/tapering skyscraper with diagrid/column/fin lattice, sky gardens, mechanical floors, double-height lobby, core cutout, workstation pods, and spire.",
+      "tags": ["python", "architecture", "skyscraper", "tower"],
+      "extras": ["skyscraper_generator/skyscraper_generator.py"]
+    },
+    {
+      "id": "skyscraper_lattice",
+      "name": "Skyscraper Lattice",
+      "category": "Architecture",
+      "engine": "python",
+      "file": "skyscraper_lattice/skyscraper_lattice.vgs",
+      "description": "Compact multi-node Python pipeline (Base → Facade → Lattice) demonstrating group propagation across a parabolic twisting tower with helical girders.",
+      "tags": ["python", "architecture", "lattice", "example"]
+    }
+  ]
+}

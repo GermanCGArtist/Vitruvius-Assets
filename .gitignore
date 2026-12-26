@@ -1,0 +1,9 @@
+.DS_Store
+Thumbs.db
+node_modules/
+_site/
+*.tmp
+*.log
+# Compiled assembly bundles belong in Liskov or GitHub Releases, not git source history.
+*.lasm
+*.litematic
