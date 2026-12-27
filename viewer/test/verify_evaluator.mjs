@@ -16,6 +16,9 @@ const tests = [
   { name: "ribbon_tower_generator", file: "ribbon_tower_generator/ribbon_tower_generator.vgs", expectNative: false },
   { name: "skyscraper_generator", file: "skyscraper_generator/skyscraper_generator.vgs", expectNative: false },
   { name: "skyscraper_lattice", file: "skyscraper_lattice/skyscraper_lattice.vgs", expectNative: false },
+  { name: "shulker_box_loader", file: "shulker_box_loader/shulker_box_loader_hda.vgs", expectNative: false },
+  { name: "shulker_box_unloader", file: "shulker_box_unloader/shulker_box_unloader_hda.vgs", expectNative: false },
+  { name: "shulker_box_station", file: "shulker_box_station/shulker_box_station_hda.vgs", expectNative: false },
 ];
 
 let failed = 0;

@@ -76,6 +76,33 @@
       "file": "skyscraper_lattice/skyscraper_lattice.vgs",
       "description": "Compact multi-node Python pipeline (Base → Facade → Lattice) demonstrating group propagation across a parabolic twisting tower with helical girders.",
       "tags": ["python", "architecture", "lattice", "example"]
+    },
+    {
+      "id": "shulker_box_loader",
+      "name": "Shulker Box Loader (1wt)",
+      "category": "Redstone",
+      "engine": "python",
+      "file": "shulker_box_loader/shulker_box_loader_hda.vgs",
+      "description": "1-wide tileable hopper-speed shulker box loader (from Shulkerbox_loader_01 by rablco, normalized 1×5×7 with auto-fixable comparator facing) with alternating concrete striping, role-grouped swaps, redstone-safety checks, per-set toggleable dynamic signs, Heavymatic boxes, and viewport flow guides/handles (27 HDA parameters).",
+      "tags": ["python", "redstone", "shulker", "loader", "storage", "tileable"]
+    },
+    {
+      "id": "shulker_box_unloader",
+      "name": "Shulker Box Unloader (1wt)",
+      "category": "Redstone",
+      "engine": "python",
+      "file": "shulker_box_unloader/shulker_box_unloader_hda.vgs",
+      "description": "Dustless 1-wide tileable hopper-speed shulker box unloader (from Samos-Raffq 1wt 1x Box Unloader, 1×4×6) with alternating concrete striping, role-grouped swaps, redstone-safety checks, per-set toggleable dynamic signs, Heavymatic boxes, and viewport flow guides/handles (26 HDA parameters).",
+      "tags": ["python", "redstone", "shulker", "unloader", "storage", "tileable"]
+    },
+    {
+      "id": "shulker_box_station",
+      "name": "Shulker Box Station (Combo)",
+      "category": "Redstone",
+      "engine": "python",
+      "file": "shulker_box_station/shulker_box_station_hda.vgs",
+      "description": "Combo loader + unloader station with 3 layout modes (Side-by-side, Facing Aisle, Stacked), independent slice counts, cyan/orange accent coding, shared concrete palette, and 6 independent per-module/per-category sign toggles (35 HDA parameters).",
+      "tags": ["python", "redstone", "shulker", "loader", "unloader", "storage", "station"]
     }
   ]
 }
