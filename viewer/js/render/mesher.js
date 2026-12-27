@@ -1,0 +1,549 @@
+// Pure-JS face-culled Minecraft voxel mesher with per-vertex Ambient Occlusion,
+// accurate orientation for every block type, and zero Three.js dependencies (runs inside Web Worker!).
+
+import { shortId, stateProperties, isAir } from "../engine/block_utils.js";
+import { blockColorRgb, classifyBlock } from "./block_palette.js";
+
+// SRGB [0..255] -> linear [0..1] for accurate Three.js vertexColors lighting
+const SRGB_TO_LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const c = i / 255;
+  SRGB_TO_LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+// Growable typed geometry buffer for one render bucket
+class MeshBuilder {
+  constructor(initialVerts = 2048) {
+    this.pos = new Float32Array(initialVerts * 3);
+    this.norm = new Float32Array(initialVerts * 3);
+    this.uv = new Float32Array(initialVerts * 2);
+    this.col = new Float32Array(initialVerts * 3);
+    this.idx = new Uint32Array(initialVerts * 3);
+    this.vCount = 0;
+    this.iCount = 0;
+  }
+
+  ensure(addV, addI) {
+    if (this.vCount + addV > this.pos.length / 3) {
+      const cap = Math.max(this.vCount + addV, (this.pos.length / 3) * 2);
+      const grow = (arr, mult) => { const n = new Float32Array(cap * mult); n.set(arr); return n; };
+      this.pos = grow(this.pos, 3);
+      this.norm = grow(this.norm, 3);
+      this.uv = grow(this.uv, 2);
+      this.col = grow(this.col, 3);
+    }
+    if (this.iCount + addI > this.idx.length) {
+      const cap = Math.max(this.iCount + addI, this.idx.length * 2);
+      const ni = new Uint32Array(cap);
+      ni.set(this.idx);
+      this.idx = ni;
+    }
+  }
+
+  // Push one CCW outward quad with per-vertex linear RGB brightness multipliers
+  quad(p0, p1, p2, p3, nx, ny, nz, lr, lg, lb, s0 = 1, s1 = 1, s2 = 1, s3 = 1, flipDiag = false, u0 = 0, v0 = 0, u1 = 1, v1 = 1) {
+    this.ensure(4, 6);
+    const vo = this.vCount;
+    const p = this.pos, n = this.norm, uv = this.uv, c = this.col;
+    const vp = vo * 3, vu = vo * 2;
+
+    p[vp] = p0[0]; p[vp + 1] = p0[1]; p[vp + 2] = p0[2];
+    p[vp + 3] = p1[0]; p[vp + 4] = p1[1]; p[vp + 5] = p1[2];
+    p[vp + 6] = p2[0]; p[vp + 7] = p2[1]; p[vp + 8] = p2[2];
+    p[vp + 9] = p3[0]; p[vp + 10] = p3[1]; p[vp + 11] = p3[2];
+
+    for (let k = 0; k < 4; k++) {
+      const o = vp + k * 3;
+      n[o] = nx; n[o + 1] = ny; n[o + 2] = nz;
+    }
+
+    uv[vu] = u0; uv[vu + 1] = v0;
+    uv[vu + 2] = u1; uv[vu + 3] = v0;
+    uv[vu + 4] = u1; uv[vu + 5] = v1;
+    uv[vu + 6] = u0; uv[vu + 7] = v1;
+
+    c[vp] = lr * s0; c[vp + 1] = lg * s0; c[vp + 2] = lb * s0;
+    c[vp + 3] = lr * s1; c[vp + 4] = lg * s1; c[vp + 5] = lb * s1;
+    c[vp + 6] = lr * s2; c[vp + 7] = lg * s2; c[vp + 8] = lb * s2;
+    c[vp + 9] = lr * s3; c[vp + 10] = lg * s3; c[vp + 11] = lb * s3;
+
+    const io = this.iCount, idx = this.idx;
+    if (!flipDiag) {
+      idx[io] = vo; idx[io + 1] = vo + 1; idx[io + 2] = vo + 2;
+      idx[io + 3] = vo; idx[io + 4] = vo + 2; idx[io + 5] = vo + 3;
+    } else {
+      idx[io] = vo + 1; idx[io + 1] = vo + 2; idx[io + 2] = vo + 3;
+      idx[io + 3] = vo + 1; idx[io + 4] = vo + 3; idx[io + 5] = vo;
+    }
+    this.vCount += 4;
+    this.iCount += 6;
+  }
+
+  // Axis-aligned box [x0..x1, y0..y1, z0..z1] with guaranteed CCW outward winding
+  box(x0, y0, z0, x1, y1, z1, lr, lg, lb, shade = true, faces = 63) {
+    const t = shade ? 1.0 : 1.0;
+    const bt = shade ? 0.58 : 1.0;
+    const ns = shade ? 0.78 : 1.0;
+    const ew = shade ? 0.88 : 1.0;
+    // +Y (top)
+    if (faces & 1) this.quad([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0], 0,1,0, lr,lg,lb, t,t,t,t);
+    // -Y (bottom)
+    if (faces & 2) this.quad([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1], 0,-1,0, lr,lg,lb, bt,bt,bt,bt);
+    // +X (east)
+    if (faces & 4) this.quad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1], 1,0,0, lr,lg,lb, ew,ew,ew,ew);
+    // -X (west)
+    if (faces & 8) this.quad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0], -1,0,0, lr,lg,lb, ew,ew,ew,ew);
+    // +Z (south)
+    if (faces & 16) this.quad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], 0,0,1, lr,lg,lb, ns,ns,ns,ns);
+    // -Z (north)
+    if (faces & 32) this.quad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0], 0,0,-1, lr,lg,lb, ns,ns,ns,ns);
+  }
+
+  // Rotated vertical box centered at (cx, cy, cz) around Y axis
+  rotBoxY(cx, y0, cz, halfW, halfD, y1, angleRad, lr, lg, lb) {
+    const cs = Math.cos(angleRad), sn = Math.sin(angleRad);
+    const pt = (lx, y, lz) => [cx + lx * cs - lz * sn, y, cz + lx * sn + lz * cs];
+    const p00 = pt(-halfW, y0, -halfD), p10 = pt(halfW, y0, -halfD), p11 = pt(halfW, y0, halfD), p01 = pt(-halfW, y0, halfD);
+    const q00 = pt(-halfW, y1, -halfD), q10 = pt(halfW, y1, -halfD), q11 = pt(halfW, y1, halfD), q01 = pt(-halfW, y1, halfD);
+    this.quad(q01, q11, q10, q00, 0, 1, 0, lr, lg, lb, 1, 1, 1, 1);
+    this.quad(p00, p10, p11, p01, 0, -1, 0, lr, lg, lb, 0.58, 0.58, 0.58, 0.58);
+    this.quad(p01, p11, q11, q01, -sn, 0, cs, lr, lg, lb, 0.82, 0.82, 0.82, 0.82);
+    this.quad(p10, p00, q00, q10, sn, 0, -cs, lr, lg, lb, 0.82, 0.82, 0.82, 0.82);
+    this.quad(p11, p10, q10, q11, cs, 0, sn, lr, lg, lb, 0.88, 0.88, 0.88, 0.88);
+    this.quad(p00, p01, q01, q00, -cs, 0, -sn, lr, lg, lb, 0.88, 0.88, 0.88, 0.88);
+  }
+
+  finish() {
+    if (this.vCount === 0) return null;
+    return {
+      pos: this.pos.slice(0, this.vCount * 3),
+      norm: this.norm.slice(0, this.vCount * 3),
+      uv: this.uv.slice(0, this.vCount * 2),
+      col: this.col.slice(0, this.vCount * 3),
+      idx: this.idx.slice(0, this.iCount),
+    };
+  }
+}
+
+// 6 full-cube faces with CCW vertices and tangent axes for AO neighbor lookup
+// [dx, dy, dz, shade, p0, p1, p2, p3, uAxis, vAxis]
+const CUBE_FACES = [
+  { d: [0, 1, 0], sh: 1.00, p: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], cOff: [[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1]], u: [1,0,0], v: [0,0,1], su: [-1,1,1,-1], sv: [1,1,-1,-1] },
+  { d: [0,-1, 0], sh: 0.56, p: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], u: [1,0,0], v: [0,0,1], su: [-1,1,1,-1], sv: [-1,-1,1,1] },
+  { d: [1, 0, 0], sh: 0.86, p: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], u: [0,0,1], v: [0,1,0], su: [1,-1,-1,1], sv: [-1,-1,1,1] },
+  { d: [-1,0, 0], sh: 0.86, p: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], u: [0,0,1], v: [0,1,0], su: [-1,1,1,-1], sv: [-1,-1,1,1] },
+  { d: [0, 0, 1], sh: 0.76, p: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], u: [1,0,0], v: [0,1,0], su: [-1,1,1,-1], sv: [-1,-1,1,1] },
+  { d: [0, 0,-1], sh: 0.76, p: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], u: [1,0,0], v: [0,1,0], su: [1,-1,-1,1], sv: [-1,-1,1,1] },
+];
+
+// Minecraft-style smooth corner Ambient Occlusion weights
+const AO_LEVEL = [0.54, 0.72, 0.86, 1.0];
+
+function aoValue(s1, s2, corner) {
+  if (s1 && s2) return AO_LEVEL[0];
+  return AO_LEVEL[3 - (s1 + s2 + corner)];
+}
+
+export function linRgb(rgb) {
+  return [SRGB_TO_LIN[rgb[0] & 255], SRGB_TO_LIN[rgb[1] & 255], SRGB_TO_LIN[rgb[2] & 255]];
+}
+
+// Pack signed relative coordinates inside a fast dense Uint16Array grid (when bounds fit!)
+// or fall back to a Map for extreme sparse worlds.
+function buildGridLookup(xs, ys, zs, stateIds, minX, minY, minZ, maxX, maxY, maxZ) {
+  const sx = maxX - minX + 1;
+  const sy = maxY - minY + 1;
+  const sz = maxZ - minZ + 1;
+  const vol = sx * sy * sz;
+  if (vol <= 8_000_000) {
+    const grid = new Uint16Array(vol);
+    const syz = sx * sz;
+    for (let i = 0; i < xs.length; i++) {
+      const y = ys[i];
+      if (y < minY || y > maxY) continue;
+      grid[(y - minY) * syz + (zs[i] - minZ) * sx + (xs[i] - minX)] = stateIds[i];
+    }
+    return {
+      get(x, y, z) {
+        const lx = x - minX, ly = y - minY, lz = z - minZ;
+        if (lx < 0 || ly < 0 || lz < 0 || lx >= sx || ly >= sy || lz >= sz) return 0;
+        return grid[ly * syz + lz * sx + lx];
+      },
+    };
+  }
+  const map = new Map();
+  const key = (x, y, z) => ((x + 65536) * 17179869184 + (y + 65536) * 131072 + (z + 65536));
+  for (let i = 0; i < xs.length; i++) {
+    const y = ys[i];
+    if (y < minY || y > maxY) continue;
+    map.set(key(xs[i], y, zs[i]), stateIds[i]);
+  }
+  return {
+    get(x, y, z) { return map.get(key(x, y, z)) || 0; },
+  };
+}
+
+// Emit exact wall-attached panel opposite MC `facing` (e.g. facing=east -> west wall x=0)
+function wallBox(b, facing, thick, y0, y1, w0, w1, lr, lg, lb) {
+  if (facing === "east") b.box(0, y0, w0, thick, y1, w1, lr, lg, lb);
+  else if (facing === "west") b.box(1 - thick, y0, w0, 1, y1, w1, lr, lg, lb);
+  else if (facing === "south") b.box(w0, y0, 0, w1, y1, thick, lr, lg, lb);
+  else b.box(w0, y0, 1 - thick, w1, y1, 1, lr, lg, lb); // north
+}
+
+function addOffsetBox(b, x, y, z, x0, y0, z0, x1, y1, z1, lr, lg, lb, faces = 63) {
+  b.box(x + x0, y + y0, z + z0, x + x1, y + y1, z + z1, lr, lg, lb, true, faces);
+}
+
+// Build complete mesh payload from flat typed voxel arrays (zero Three.js!)
+export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMaxY) {
+  const count = xs.length;
+  if (count === 0) return { solid: null, emissive: null, translucent: null, leaves: null, cutout: null, rendered: 0, culled: 0 };
+
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const x = xs[i], y = ys[i], z = zs[i];
+    if (y < sliceMinY || y > sliceMaxY) continue;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  if (minX === Infinity) return { solid: null, emissive: null, translucent: null, leaves: null, cutout: null, rendered: 0, culled: 0 };
+
+  // Pre-classify palette
+  const info = palette.map((st, id) => {
+    if (id === 0 || isAir(st)) return null;
+    const cls = classifyBlock(st);
+    const rgb = blockColorRgb(st);
+    const [lr, lg, lb] = linRgb(rgb);
+    const props = st.includes("[") ? stateProperties(st) : {};
+    const opaque = (cls.kind === "cube" || cls.kind === "machine") && !cls.emissive;
+    const short = shortId(st);
+    return { ...cls, short, props, lr, lg, lb, opaque, connectsFence: opaque || cls.kind === "fence" || cls.kind === "wall" || cls.kind === "bars" };
+  });
+
+  // Lookup filtered by slice Y range so slicing reveals clean culled interiors!
+  const rawGrid = buildGridLookup(xs, ys, zs, stateIds, minX, minY, minZ, maxX, maxY, maxZ);
+  const at = (x, y, z) => {
+    if (y < sliceMinY || y > sliceMaxY) return 0;
+    return rawGrid.get(x, y, z);
+  };
+  const isOpaque = (x, y, z) => {
+    const s = at(x, y, z);
+    return s > 0 && Boolean(info[s]?.opaque);
+  };
+  const isConnect = (x, y, z, wantKind) => {
+    const s = at(x, y, z);
+    if (!s) return false;
+    const inf = info[s];
+    return Boolean(inf && (inf.opaque || inf.kind === wantKind));
+  };
+
+  const solid = new MeshBuilder(Math.min(200_000, Math.max(1024, count * 2)));
+  const emissive = new MeshBuilder(1024);
+  const translucent = new MeshBuilder(Math.max(512, Math.floor(count * 0.5)));
+  const leaves = new MeshBuilder(1024);
+  const cutout = new MeshBuilder(1024);
+
+  let rendered = 0, culled = 0;
+
+  for (let i = 0; i < count; i++) {
+    const y = ys[i];
+    if (y < sliceMinY || y > sliceMaxY) continue;
+    const sid = stateIds[i];
+    const inf = info[sid];
+    if (!inf) continue;
+    const x = xs[i], z = zs[i];
+    const { lr, lg, lb, props, kind, short } = inf;
+
+    if (kind === "cube" || kind === "machine") {
+      const target = inf.emissive ? emissive : solid;
+      let anyFace = false;
+      for (let f = 0; f < 6; f++) {
+        const cf = CUBE_FACES[f];
+        const nx = x + cf.d[0], ny = y + cf.d[1], nz = z + cf.d[2];
+        if (isOpaque(nx, ny, nz)) continue;
+        anyFace = true;
+        // Per-vertex AO (4 corners)
+        let s0 = 1, s1 = 1, s2 = 1, s3 = 1;
+        if (!inf.emissive) {
+          const [ux, uy, uz] = cf.u, [vx, vy, vz] = cf.v;
+          const ao = new Array(4);
+          for (let k = 0; k < 4; k++) {
+            const su = cf.su[k], sv = cf.sv[k];
+            const b1 = isOpaque(nx + ux * su, ny + uy * su, nz + uz * su) ? 1 : 0;
+            const b2 = isOpaque(nx + vx * sv, ny + vy * sv, nz + vz * sv) ? 1 : 0;
+            const bc = (b1 && b2) ? 1 : (isOpaque(nx + ux * su + vx * sv, ny + uy * su + vy * sv, nz + uz * su + vz * sv) ? 1 : 0);
+            ao[k] = aoValue(b1, b2, bc) * cf.sh;
+          }
+          s0 = ao[0]; s1 = ao[1]; s2 = ao[2]; s3 = ao[3];
+        } else {
+          s0 = s1 = s2 = s3 = cf.sh * 0.92 + 0.08;
+        }
+        const p = cf.p;
+        target.quad(
+          [x + p[0][0], y + p[0][1], z + p[0][2]],
+          [x + p[1][0], y + p[1][1], z + p[1][2]],
+          [x + p[2][0], y + p[2][1], z + p[2][2]],
+          [x + p[3][0], y + p[3][1], z + p[3][2]],
+          cf.d[0], cf.d[1], cf.d[2],
+          lr, lg, lb, s0, s1, s2, s3,
+          (s0 + s2) < (s1 + s3),
+        );
+      }
+      // Subtle dark front vent/screen accent on furnaces/smokers/blast furnaces
+      if (kind === "machine" && anyFace) {
+        const fc = props.facing || "north";
+        const [flr, flg, flb] = [lr * 0.36, lg * 0.36, lb * 0.36];
+        if (fc === "north" && !isOpaque(x, y, z - 1)) solid.quad([x+0.82,y+0.15,z-0.004],[x+0.18,y+0.15,z-0.004],[x+0.18,y+0.78,z-0.004],[x+0.82,y+0.78,z-0.004], 0,0,-1, flr,flg,flb);
+        else if (fc === "south" && !isOpaque(x, y, z + 1)) solid.quad([x+0.18,y+0.15,z+1.004],[x+0.82,y+0.15,z+1.004],[x+0.82,y+0.78,z+1.004],[x+0.18,y+0.78,z+1.004], 0,0,1, flr,flg,flb);
+        else if (fc === "east" && !isOpaque(x + 1, y, z)) solid.quad([x+1.004,y+0.15,z+0.82],[x+1.004,y+0.15,z+0.18],[x+1.004,y+0.78,z+0.18],[x+1.004,y+0.78,z+0.82], 1,0,0, flr,flg,flb);
+        else if (fc === "west" && !isOpaque(x - 1, y, z)) solid.quad([x-0.004,y+0.15,z+0.18],[x-0.004,y+0.15,z+0.82],[x-0.004,y+0.78,z+0.82],[x-0.004,y+0.78,z+0.18], -1,0,0, flr,flg,flb);
+      }
+      if (anyFace) rendered++; else culled++;
+      continue;
+    }
+
+    if (kind === "translucent") {
+      let anyFace = false;
+      for (let f = 0; f < 6; f++) {
+        const cf = CUBE_FACES[f];
+        const nb = at(x + cf.d[0], y + cf.d[1], z + cf.d[2]);
+        if (nb === sid || (nb > 0 && info[nb]?.opaque)) continue;
+        anyFace = true;
+        const p = cf.p;
+        translucent.quad(
+          [x + p[0][0], y + p[0][1], z + p[0][2]],
+          [x + p[1][0], y + p[1][1], z + p[1][2]],
+          [x + p[2][0], y + p[2][1], z + p[2][2]],
+          [x + p[3][0], y + p[3][1], z + p[3][2]],
+          cf.d[0], cf.d[1], cf.d[2],
+          lr, lg, lb, cf.sh, cf.sh, cf.sh, cf.sh,
+        );
+      }
+      if (anyFace) rendered++; else culled++;
+      continue;
+    }
+
+    if (kind === "leaves") {
+      let anyFace = false;
+      for (let f = 0; f < 6; f++) {
+        const cf = CUBE_FACES[f];
+        const nx = x + cf.d[0], ny = y + cf.d[1], nz = z + cf.d[2];
+        if (isOpaque(nx, ny, nz)) continue;
+        anyFace = true;
+        const p = cf.p;
+        leaves.quad(
+          [x + p[0][0], y + p[0][1], z + p[0][2]],
+          [x + p[1][0], y + p[1][1], z + p[1][2]],
+          [x + p[2][0], y + p[2][1], z + p[2][2]],
+          [x + p[3][0], y + p[3][1], z + p[3][2]],
+          cf.d[0], cf.d[1], cf.d[2],
+          lr, lg, lb, cf.sh, cf.sh, cf.sh, cf.sh,
+        );
+      }
+      if (anyFace) rendered++; else culled++;
+      continue;
+    }
+
+    rendered++;
+
+    if (kind === "stairs") {
+      const f = props.facing || "north";
+      const top = props.half === "top";
+      // Full slab half
+      addOffsetBox(solid, x, y, z, 0, top ? 0.5 : 0, 0, 1, top ? 1 : 0.5, 1, lr, lg, lb);
+      // Tall back half on the `facing` side (exact Minecraft convention, NO negative scale!)
+      const by0 = top ? 0 : 0.5, by1 = top ? 0.5 : 1;
+      if (f === "north") addOffsetBox(solid, x, y, z, 0, by0, 0, 1, by1, 0.5, lr, lg, lb);
+      else if (f === "south") addOffsetBox(solid, x, y, z, 0, by0, 0.5, 1, by1, 1, lr, lg, lb);
+      else if (f === "east") addOffsetBox(solid, x, y, z, 0.5, by0, 0, 1, by1, 1, lr, lg, lb);
+      else addOffsetBox(solid, x, y, z, 0, by0, 0, 0.5, by1, 1, lr, lg, lb); // west
+    } else if (kind === "slab") {
+      if (props.type === "double") addOffsetBox(solid, x, y, z, 0, 0, 0, 1, 1, 1, lr, lg, lb);
+      else if (props.type === "top") addOffsetBox(solid, x, y, z, 0, 0.5, 0, 1, 1, 1, lr, lg, lb);
+      else addOffsetBox(solid, x, y, z, 0, 0, 0, 1, 0.5, 1, lr, lg, lb);
+    } else if (kind === "trapdoor") {
+      if (props.open === "true") {
+        const fc = props.facing || "north";
+        const b = { box: (x0,y0,z0,x1,y1,z1,r,g,bl) => addOffsetBox(solid, x, y, z, x0,y0,z0,x1,y1,z1,r,g,bl) };
+        wallBox(b, fc, 0.1875, 0, 1, 0, 1, lr, lg, lb);
+      } else {
+        const top = props.half === "top";
+        addOffsetBox(solid, x, y, z, 0, top ? 0.8125 : 0, 0, 1, top ? 1 : 0.1875, 1, lr, lg, lb);
+      }
+    } else if (kind === "door") {
+      const fc = props.facing || "north";
+      const b = { box: (x0,y0,z0,x1,y1,z1,r,g,bl) => addOffsetBox(solid, x, y, z, x0,y0,z0,x1,y1,z1,r,g,bl) };
+      wallBox(b, fc, 0.1875, 0, 1, 0, 1, lr, lg, lb);
+    } else if (kind === "wall_sign") {
+      const fc = props.facing || "north";
+      const b = { box: (x0,y0,z0,x1,y1,z1,r,g,bl) => addOffsetBox(solid, x, y, z, x0,y0,z0,x1,y1,z1,r,g,bl) };
+      wallBox(b, fc, 0.085, 0.28, 0.78, 0.04, 0.96, lr, lg, lb);
+    } else if (kind === "sign") {
+      // Standing sign post + plaque rotated by MC `rotation` (0..15, 0 = south +Z)
+      const rot = ((Number(props.rotation) || 0) * Math.PI * 2) / 16;
+      addOffsetBox(solid, x, y, z, 0.455, 0, 0.455, 0.545, 0.56, 0.545, lr * 0.75, lg * 0.75, lb * 0.75);
+      solid.rotBoxY(x + 0.5, y + 0.52, z + 0.5, 0.46, 0.045, y + 1.0, -rot, lr, lg, lb);
+    } else if (kind === "ladder") {
+      const fc = props.facing || "north";
+      const b = { box: (x0,y0,z0,x1,y1,z1,r,g,bl) => addOffsetBox(solid, x, y, z, x0,y0,z0,x1,y1,z1,r,g,bl) };
+      wallBox(b, fc, 0.08, 0, 1, 0.08, 0.92, lr, lg, lb);
+    } else if (kind === "vine") {
+      const hasAny = props.north === "true" || props.south === "true" || props.east === "true" || props.west === "true" || props.up === "true";
+      const inset = 0.05;
+      if (props.north === "true" || !hasAny) cutout.quad([x+1,y,z+inset],[x,y,z+inset],[x,y+1,z+inset],[x+1,y+1,z+inset], 0,0,1, lr,lg,lb, 0.9,0.9,0.9,0.9);
+      if (props.south === "true") cutout.quad([x,y,z+1-inset],[x+1,y,z+1-inset],[x+1,y+1,z+1-inset],[x,y+1,z+1-inset], 0,0,-1, lr,lg,lb, 0.9,0.9,0.9,0.9);
+      if (props.east === "true") cutout.quad([x+1-inset,y,z+1],[x+1-inset,y,z],[x+1-inset,y+1,z],[x+1-inset,y+1,z+1], -1,0,0, lr,lg,lb, 0.9,0.9,0.9,0.9);
+      if (props.west === "true") cutout.quad([x+inset,y,z],[x+inset,y,z+1],[x+inset,y+1,z+1],[x+inset,y+1,z], 1,0,0, lr,lg,lb, 0.9,0.9,0.9,0.9);
+      if (props.up === "true") cutout.quad([x,y+1-inset,z+1],[x+1,y+1-inset,z+1],[x+1,y+1-inset,z],[x,y+1-inset,z], 0,-1,0, lr,lg,lb, 0.9,0.9,0.9,0.9);
+    } else if (kind === "hanging" || kind === "cross") {
+      // Crossed diagonal X-sheets (thin, airy, double-sided cutout!)
+      const lo = kind === "hanging" ? 0.14 : 0.12;
+      const hi = kind === "hanging" ? 0.86 : 0.88;
+      const yTop = (short === "pale_hanging_moss" || short.startsWith("cave_vines")) ? y + 1.0 : y + 0.88;
+      const yBot = (short === "pale_hanging_moss" && props.tip === "true") ? y + 0.22 : y;
+      cutout.quad([x+lo,yBot,z+lo],[x+hi,yBot,z+hi],[x+hi,yTop,z+hi],[x+lo,yTop,z+lo], 0.7,0.2,-0.7, lr,lg,lb, 0.95,0.95,0.95,0.95);
+      cutout.quad([x+lo,yBot,z+hi],[x+hi,yBot,z+lo],[x+hi,yTop,z+lo],[x+lo,yTop,z+hi], 0.7,0.2,0.7, lr,lg,lb, 0.95,0.95,0.95,0.95);
+      if (short.startsWith("cave_vines") && props.berries === "true") {
+        // Warm glowing glow-berry dots!
+        addOffsetBox(emissive, x, y, z, 0.36, 0.30, 0.36, 0.64, 0.56, 0.64, 1.0, 0.68, 0.18);
+      }
+    } else if (kind === "rail") {
+      const ew = props.shape === "east_west";
+      if (ew) {
+        for (let s = 0; s < 4; s++) {
+          const sx = 0.08 + s * 0.25;
+          addOffsetBox(solid, x, y, z, sx, 0.0, 0.12, sx + 0.10, 0.045, 0.88, 0.22, 0.13, 0.06);
+        }
+        addOffsetBox(solid, x, y, z, 0, 0.03, 0.18, 1, 0.08, 0.28, 0.62, 0.62, 0.64);
+        addOffsetBox(solid, x, y, z, 0, 0.03, 0.72, 1, 0.08, 0.82, 0.62, 0.62, 0.64);
+      } else {
+        for (let s = 0; s < 4; s++) {
+          const sz = 0.08 + s * 0.25;
+          addOffsetBox(solid, x, y, z, 0.12, 0.0, sz, 0.88, 0.045, sz + 0.10, 0.22, 0.13, 0.06);
+        }
+        addOffsetBox(solid, x, y, z, 0.18, 0.03, 0, 0.28, 0.08, 1, 0.62, 0.62, 0.64);
+        addOffsetBox(solid, x, y, z, 0.72, 0.03, 0, 0.82, 0.08, 1, 0.62, 0.62, 0.64);
+      }
+    } else if (kind === "carpet") {
+      addOffsetBox(solid, x, y, z, 0, 0, 0, 1, 0.0625, 1, lr, lg, lb);
+    } else if (kind === "fence") {
+      addOffsetBox(solid, x, y, z, 0.375, 0, 0.375, 0.625, 1, 0.625, lr, lg, lb);
+      const r = (x0,y0,z0,x1,y1,z1) => addOffsetBox(solid, x, y, z, x0,y0,z0,x1,y1,z1, lr, lg, lb);
+      if (isConnect(x + 1, y, z, "fence")) { r(0.625, 0.375, 0.4375, 1, 0.5625, 0.5625); r(0.625, 0.75, 0.4375, 1, 0.9375, 0.5625); }
+      if (isConnect(x - 1, y, z, "fence")) { r(0, 0.375, 0.4375, 0.375, 0.5625, 0.5625); r(0, 0.75, 0.4375, 0.375, 0.9375, 0.5625); }
+      if (isConnect(x, y, z + 1, "fence")) { r(0.4375, 0.375, 0.625, 0.5625, 0.5625, 1); r(0.4375, 0.75, 0.625, 0.5625, 0.9375, 1); }
+      if (isConnect(x, y, z - 1, "fence")) { r(0.4375, 0.375, 0, 0.5625, 0.5625, 0.375); r(0.4375, 0.75, 0, 0.5625, 0.9375, 0.375); }
+    } else if (kind === "wall") {
+      addOffsetBox(solid, x, y, z, 0.25, 0, 0.25, 0.75, 1, 0.75, lr, lg, lb);
+      if (isConnect(x + 1, y, z, "wall")) addOffsetBox(solid, x, y, z, 0.75, 0, 0.3125, 1, 0.875, 0.6875, lr, lg, lb);
+      if (isConnect(x - 1, y, z, "wall")) addOffsetBox(solid, x, y, z, 0, 0, 0.3125, 0.25, 0.875, 0.6875, lr, lg, lb);
+      if (isConnect(x, y, z + 1, "wall")) addOffsetBox(solid, x, y, z, 0.3125, 0, 0.75, 0.6875, 0.875, 1, lr, lg, lb);
+      if (isConnect(x, y, z - 1, "wall")) addOffsetBox(solid, x, y, z, 0.3125, 0, 0, 0.6875, 0.875, 0.25, lr, lg, lb);
+    } else if (kind === "bars") {
+      addOffsetBox(solid, x, y, z, 0.4375, 0, 0.4375, 0.5625, 1, 0.5625, lr, lg, lb);
+      if (isConnect(x + 1, y, z, "bars")) addOffsetBox(solid, x, y, z, 0.5625, 0, 0.4375, 1, 1, 0.5625, lr, lg, lb);
+      if (isConnect(x - 1, y, z, "bars")) addOffsetBox(solid, x, y, z, 0, 0, 0.4375, 0.4375, 1, 0.5625, lr, lg, lb);
+      if (isConnect(x, y, z + 1, "bars")) addOffsetBox(solid, x, y, z, 0.4375, 0, 0.5625, 0.5625, 1, 1, lr, lg, lb);
+      if (isConnect(x, y, z - 1, "bars")) addOffsetBox(solid, x, y, z, 0.4375, 0, 0, 0.5625, 1, 0.4375, lr, lg, lb);
+    } else if (kind === "chain") {
+      const ax = props.axis || "y";
+      if (ax === "x") addOffsetBox(solid, x, y, z, 0, 0.42, 0.42, 1, 0.58, 0.58, lr, lg, lb);
+      else if (ax === "z") addOffsetBox(solid, x, y, z, 0.42, 0.42, 0, 0.58, 0.58, 1, lr, lg, lb);
+      else addOffsetBox(solid, x, y, z, 0.42, 0, 0.42, 0.58, 1, 0.58, lr, lg, lb);
+    } else if (kind === "lantern") {
+      const hang = props.hanging === "true";
+      const y0 = hang ? 0.12 : 0;
+      const ir = 0.09, ig = 0.10, ib = 0.13;
+      addOffsetBox(solid, x, y, z, 0.31, y0, 0.31, 0.69, y0 + 0.06, 0.69, ir, ig, ib);
+      addOffsetBox(emissive, x, y, z, 0.33, y0 + 0.06, 0.33, 0.67, y0 + 0.44, 0.67, lr, lg, lb);
+      addOffsetBox(solid, x, y, z, 0.31, y0 + 0.44, 0.31, 0.69, y0 + 0.50, 0.69, ir, ig, ib);
+      addOffsetBox(solid, x, y, z, 0.375, y0 + 0.50, 0.375, 0.625, y0 + 0.58, 0.625, ir, ig, ib);
+      if (hang) addOffsetBox(solid, x, y, z, 0.45, y0 + 0.58, 0.45, 0.55, 1.0, 0.55, ir, ig, ib);
+    } else if (kind === "torch") {
+      const isWall = short.includes("wall_torch");
+      const [fr, fg, fb] = short.includes("soul") ? [0.22, 0.85, 0.96] : [1.0, 0.78, 0.18];
+      if (!isWall) {
+        addOffsetBox(solid, x, y, z, 0.4375, 0, 0.4375, 0.5625, 0.50, 0.5625, 0.28, 0.16, 0.07);
+        addOffsetBox(emissive, x, y, z, 0.42, 0.50, 0.42, 0.58, 0.66, 0.58, fr, fg, fb);
+      } else {
+        const fc = props.facing || "north";
+        const cx = fc === "east" ? 0.22 : fc === "west" ? 0.78 : 0.5;
+        const cz = fc === "south" ? 0.22 : fc === "north" ? 0.78 : 0.5;
+        addOffsetBox(solid, x, y, z, cx - 0.0625, 0.22, cz - 0.0625, cx + 0.0625, 0.70, cz + 0.0625, 0.28, 0.16, 0.07);
+        addOffsetBox(emissive, x, y, z, cx - 0.08, 0.70, cz - 0.08, cx + 0.08, 0.86, cz + 0.08, fr, fg, fb);
+      }
+    } else if (kind === "rod") {
+      addOffsetBox(emissive, x, y, z, 0.4375, 0, 0.4375, 0.5625, 1, 0.5625, lr, lg, lb);
+    } else if (kind === "mushroom") {
+      addOffsetBox(solid, x, y, z, 0.4375, 0, 0.4375, 0.5625, 0.28, 0.5625, 0.62, 0.58, 0.50);
+      addOffsetBox(solid, x, y, z, 0.28, 0.25, 0.28, 0.72, 0.46, 0.72, lr, lg, lb);
+    } else if (kind === "brewing_stand") {
+      addOffsetBox(solid, x, y, z, 0.125, 0, 0.125, 0.875, 0.125, 0.875, 0.22, 0.22, 0.23);
+      addOffsetBox(solid, x, y, z, 0.4375, 0.125, 0.4375, 0.5625, 0.875, 0.5625, 0.76, 0.58, 0.16);
+      addOffsetBox(solid, x, y, z, 0.18, 0.30, 0.45, 0.82, 0.38, 0.55, 0.58, 0.42, 0.14);
+    } else if (kind === "bed") {
+      const f = props.facing || "east";
+      const isHead = props.part === "head";
+      // Mattress + legs
+      addOffsetBox(solid, x, y, z, 0, 0.1875, 0, 1, 0.5625, 1, lr, lg, lb);
+      // White pillow end on head piece
+      if (isHead) {
+        if (f === "east") addOffsetBox(solid, x, y, z, 0.55, 0.5625, 0.08, 0.96, 0.60, 0.92, 0.86, 0.86, 0.88);
+        else if (f === "west") addOffsetBox(solid, x, y, z, 0.04, 0.5625, 0.08, 0.45, 0.60, 0.92, 0.86, 0.86, 0.88);
+        else if (f === "south") addOffsetBox(solid, x, y, z, 0.08, 0.5625, 0.55, 0.92, 0.60, 0.96, 0.86, 0.86, 0.88);
+        else addOffsetBox(solid, x, y, z, 0.08, 0.5625, 0.04, 0.92, 0.60, 0.45, 0.86, 0.86, 0.88);
+      }
+      // Wooden corner legs
+      const [wr, wg, wb] = [0.22, 0.13, 0.05];
+      addOffsetBox(solid, x, y, z, 0, 0, 0, 0.1875, 0.1875, 0.1875, wr, wg, wb);
+      addOffsetBox(solid, x, y, z, 0.8125, 0, 0, 1, 0.1875, 0.1875, wr, wg, wb);
+      addOffsetBox(solid, x, y, z, 0, 0, 0.8125, 0.1875, 0.1875, 1, wr, wg, wb);
+      addOffsetBox(solid, x, y, z, 0.8125, 0, 0.8125, 1, 0.1875, 1, wr, wg, wb);
+    } else if (kind === "chest") {
+      const f = props.facing || "north";
+      const ty = props.type || "single";
+      let x0 = 0.0625, x1 = 0.9375, z0 = 0.0625, z1 = 0.9375;
+      // Exact MC 26.3 double-chest seam (verified in manhattan_bot_base_stilts.vgs:
+      // facing=north: left at x=0 joins right at x=1; facing=south: right at x=0 joins left at x=1)
+      if (ty === "left") {
+        if (f === "north") x1 = 1;
+        else if (f === "south") x0 = 0;
+        else if (f === "east") z1 = 1;
+        else z0 = 0;
+      } else if (ty === "right") {
+        if (f === "north") x0 = 0;
+        else if (f === "south") x1 = 1;
+        else if (f === "east") z0 = 0;
+        else z1 = 1;
+      }
+      addOffsetBox(solid, x, y, z, x0, 0, z0, x1, 0.875, z1, lr, lg, lb);
+      // Silver front latch centered on single chest or meeting at the double-chest seam
+      let lx0 = 0.44, lx1 = 0.56, lz0 = 0.44, lz1 = 0.56;
+      if (f === "north" || f === "south") {
+        if (ty === "left") { lx0 = f === "north" ? 0.92 : 0.0; lx1 = f === "north" ? 1.0 : 0.08; }
+        else if (ty === "right") { lx0 = f === "north" ? 0.0 : 0.92; lx1 = f === "north" ? 0.08 : 1.0; }
+        lz0 = f === "north" ? 0.01 : 0.93; lz1 = f === "north" ? 0.07 : 0.99;
+      } else {
+        if (ty === "left") { lz0 = f === "east" ? 0.92 : 0.0; lz1 = f === "east" ? 1.0 : 0.08; }
+        else if (ty === "right") { lz0 = f === "east" ? 0.0 : 0.92; lz1 = f === "east" ? 0.08 : 1.0; }
+        lx0 = f === "east" ? 0.93 : 0.01; lx1 = f === "east" ? 0.99 : 0.07;
+      }
+      addOffsetBox(solid, x, y, z, lx0, 0.44, lz0, lx1, 0.62, lz1, 0.68, 0.68, 0.70);
+    } else {
+      addOffsetBox(solid, x, y, z, 0, 0, 0, 1, 1, 1, lr, lg, lb);
+    }
+  }
+
+  return {
+    solid: solid.finish(),
+    emissive: emissive.finish(),
+    translucent: translucent.finish(),
+    leaves: leaves.finish(),
+    cutout: cutout.finish(),
+    rendered,
+    culled,
+  };
+}

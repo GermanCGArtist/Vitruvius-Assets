@@ -1,11 +1,12 @@
 // Lazy-loaded Pyodide runner implementing Vitruvius's Python node environment (geo, noise, hash, math.lerp/clamp, guides, handles, validation)
+// Works cleanly inside ES-module Web Workers (dynamic import of pyodide.mjs) and main-thread fallback.
 
 import { Geometry, packPos, unpackPos } from "./evaluator.js";
 import { createGraph, createNode } from "./graph_model.js";
 
 let pyodidePromise = null;
 
-const SHIM_CODE = `
+export const SHIM_CODE = `
 import math, random
 
 # Vitruvius math extensions (used by custom_tree_generator.py etc.)
@@ -105,6 +106,8 @@ def _norm_block(b):
     if ":" not in s: return "minecraft:" + s
     return s
 
+_AIR_NAMES = ("minecraft:air", "minecraft:cave_air", "minecraft:void_air")
+
 class Geo:
     def __init__(self, blocks=None, groups=None, read_only=False):
         self._blocks = dict(blocks) if blocks else {}
@@ -120,10 +123,11 @@ class Geo:
         self._w()
         p = (math.floor(x), math.floor(y), math.floor(z))
         b = _norm_block(block)
-        if b is None or b in ("minecraft:air", "minecraft:cave_air", "minecraft:void_air"):
+        if b is None or b in _AIR_NAMES:
             self._blocks.pop(p, None)
-            for s in self._groups.values():
-                s.discard(p)
+            if self._groups:
+                for s in self._groups.values():
+                    s.discard(p)
         else:
             self._blocks[p] = b
 
@@ -137,8 +141,9 @@ class Geo:
         self._w()
         p = (math.floor(x), math.floor(y), math.floor(z))
         self._blocks.pop(p, None)
-        for s in self._groups.values():
-            s.discard(p)
+        if self._groups:
+            for s in self._groups.values():
+                s.discard(p)
 
     def clear(self):
         self._w()
@@ -147,17 +152,17 @@ class Geo:
 
     def fill(self, x1, y1, z1, x2, y2, z2, block):
         self._w()
-        xa, xb = sorted((math.floor(x1), math.floor(x2)))
-        ya, yb = sorted((math.floor(y1), math.floor(y2)))
-        za, zb = sorted((math.floor(z1), math.floor(z2)))
+        xa, xb = (int(x1), int(x2)) if x1 <= x2 else (int(x2), int(x1))
+        ya, yb = (int(y1), int(y2)) if y1 <= y2 else (int(y2), int(y1))
+        za, zb = (int(z1), int(z2)) if z1 <= z2 else (int(z2), int(z1))
         b = _norm_block(block)
-        if b is None or b in ("minecraft:air", "minecraft:cave_air", "minecraft:void_air"):
+        blocks = self._blocks
+        if b is None or b in _AIR_NAMES:
             for y in range(ya, yb + 1):
                 for z in range(za, zb + 1):
                     for x in range(xa, xb + 1):
-                        self._blocks.pop((x, y, z), None)
+                        blocks.pop((x, y, z), None)
         else:
-            blocks = self._blocks
             for y in range(ya, yb + 1):
                 for z in range(za, zb + 1):
                     for x in range(xa, xb + 1):
@@ -175,10 +180,17 @@ class Geo:
     def bounds(self):
         if not self._blocks:
             return None
-        xs = [p[0] for p in self._blocks]
-        ys = [p[1] for p in self._blocks]
-        zs = [p[2] for p in self._blocks]
-        return (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+        it = iter(self._blocks)
+        x0, y0, z0 = next(it)
+        mnx = mxx = x0; mny = mxy = y0; mnz = mxz = z0
+        for x, y, z in it:
+            if x < mnx: mnx = x
+            elif x > mxx: mxx = x
+            if y < mny: mny = y
+            elif y > mxy: mxy = y
+            if z < mnz: mnz = z
+            elif z > mxz: mxz = z
+        return (mnx, mny, mnz, mxx, mxy, mxz)
 
     def copy(self):
         return Geo(self._blocks, self._groups, False)
@@ -189,8 +201,9 @@ class Geo:
         for (x, y, z), b in other._blocks.items():
             p = (x + ix, y + iy, z + iz)
             self._blocks[p] = b
-            for s in self._groups.values():
-                s.discard(p)
+            if self._groups:
+                for s in self._groups.values():
+                    s.discard(p)
         for k, pts in other._groups.items():
             dst = self._groups.setdefault(k, set())
             for x, y, z in pts:
@@ -288,17 +301,23 @@ def _v_run_node(code, geo1_items, geo1_groups, geo2_items, geo2_groups, a, b, c,
         exec(compile(code, "<vitruvius_python>", "exec"), ns)
     finally:
         sys.stdout = old
-    # Flatten blocks into parallel typed lists for ultra-fast transfer to JS
-    xs, ys, zs, sts = [], [], [], []
+    # Intern strings inside Python & emit compact parallel lists (much faster JS transfer!)
+    pal = []
+    pal_id = {}
+    xs, ys, zs, sids = [], [], [], []
     for (x, y, z), st in out._blocks.items():
-        xs.append(x); ys.append(y); zs.append(z); sts.append(st)
+        sid = pal_id.get(st)
+        if sid is None:
+            sid = len(pal)
+            pal.append(st)
+            pal_id[st] = sid
+        xs.append(x); ys.append(y); zs.append(z); sids.append(sid)
     grp_out = {k: [[p[0], p[1], p[2]] for p in v if p in out._blocks] for k, v in out._groups.items()}
     return {
-        "xs": xs, "ys": ys, "zs": zs, "sts": sts,
+        "xs": xs, "ys": ys, "zs": zs, "sids": sids, "pal": pal,
         "groups": grp_out,
         "printed": buf.getvalue().strip(),
         "diagnostics": val_log,
-        "guides": guide_log,
     }
 `;
 
@@ -306,16 +325,8 @@ export async function ensurePyodide(onStatus) {
   if (!pyodidePromise) {
     pyodidePromise = (async () => {
       onStatus?.("Loading Python runtime (Pyodide)…");
-      if (!globalThis.loadPyodide) {
-        await new Promise((resolve, reject) => {
-          const s = document.createElement("script");
-          s.src = "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js";
-          s.onload = resolve;
-          s.onerror = () => reject(new Error("Could not load Pyodide from CDN. Pure-native .vgs HDAs still work offline."));
-          document.head.appendChild(s);
-        });
-      }
-      const py = await globalThis.loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/" });
+      const mod = await import("https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.mjs");
+      const py = await mod.loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/" });
       await py.runPythonAsync(SHIM_CODE);
       onStatus?.("Python runtime ready");
       return py;
@@ -345,7 +356,7 @@ function geoToArrays(geo, palette) {
 export function createPythonRunner(onStatus) {
   return async ({ code, geo1, geo2, palette, a, b, c, seed, params, nodeName }) => {
     const py = await ensurePyodide(onStatus);
-    onStatus?.(`Running Python node: ${nodeName || "Python"}…`);
+    onStatus?.(`Running ${nodeName || "Python"}…`);
     const g1 = geoToArrays(geo1, palette);
     const g2 = geoToArrays(geo2, palette);
     const fn = py.globals.get("_v_run_node");
@@ -359,12 +370,10 @@ export function createPythonRunner(onStatus) {
       resProxy = fn(code, pyG1, pyGr1, pyG2, pyGr2, a, b, c, seed, pyParams);
       const res = resProxy.toJs({ dict_converter: Object.fromEntries });
       const out = new Geometry();
-      const xs = res.xs, ys = res.ys, zs = res.zs, sts = res.sts;
-      let lastStr = null, lastId = 0;
+      const xs = res.xs, ys = res.ys, zs = res.zs, sids = res.sids, pal = res.pal;
+      const remap = pal.map((st) => palette.idOf(st));
       for (let i = 0; i < xs.length; i++) {
-        const st = sts[i];
-        if (st !== lastStr) { lastStr = st; lastId = palette.idOf(st); }
-        out.blocks.set(packPos(xs[i], ys[i], zs[i]), lastId);
+        out.blocks.set(packPos(xs[i], ys[i], zs[i]), remap[sids[i]]);
       }
       if (res.groups) {
         for (const [gName, pts] of Object.entries(res.groups)) {
@@ -390,7 +399,6 @@ export function createPythonRunner(onStatus) {
   };
 }
 
-// Wrap a standalone Vitruvius Python node script (.py) into a 1-node AssemblyGraph.
 export function wrapStandalonePython(name, code) {
   const g = createGraph();
   const pyNode = createNode("PYTHON", name);

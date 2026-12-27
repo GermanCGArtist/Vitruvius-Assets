@@ -57,7 +57,8 @@ const EXACT = {
   weathered_copper: [108, 153, 110],
   oxidized_copper: [82, 162, 132],
   iron_bars: [130, 133, 133],
-  chain: [56, 62, 72],
+  chain: [58, 65, 78],
+  iron_chain: [58, 65, 78],
 
   // Dirt, grass, nature
   dirt: [134, 96, 67],
@@ -69,10 +70,12 @@ const EXACT = {
   moss_carpet: [89, 109, 45],
   pale_moss_block: [134, 140, 131],
   pale_moss_carpet: [134, 140, 131],
+  pale_hanging_moss: [126, 134, 122],
   mud: [60, 57, 61],
   packed_mud: [142, 106, 79],
   muddy_mangrove_roots: [70, 58, 45],
   mangrove_roots: [75, 60, 41],
+  hanging_roots: [140, 102, 74],
   sand: [219, 207, 163],
   red_sand: [190, 102, 33],
   gravel: [131, 127, 126],
@@ -85,7 +88,16 @@ const EXACT = {
   packed_ice: [141, 180, 250],
   blue_ice: [116, 167, 253],
   vine: [64, 112, 42],
+  cave_vines: [90, 126, 52],
+  cave_vines_plant: [86, 120, 48],
   glow_lichen: [112, 132, 116],
+  brown_mushroom: [148, 112, 82],
+  red_mushroom: [196, 52, 48],
+  short_grass: [96, 142, 54],
+  tall_grass: [96, 142, 54],
+  fern: [76, 118, 46],
+  dead_bush: [108, 78, 46],
+  cobweb: [228, 232, 236],
 
   // Wood / bark
   oak_log: [109, 85, 50],
@@ -135,11 +147,12 @@ const EXACT = {
   glowstone: [242, 198, 104],
   shroomlight: [240, 146, 70],
   redstone_lamp: [152, 92, 48],
-  lantern: [236, 174, 82],
-  soul_lantern: [100, 216, 226],
+  lantern: [244, 178, 76],
+  soul_lantern: [92, 214, 228],
   torch: [255, 206, 86],
   wall_torch: [255, 206, 86],
   soul_torch: [96, 228, 240],
+  soul_wall_torch: [96, 228, 240],
   chest: [164, 116, 46],
   trapped_chest: [164, 112, 44],
   ender_chest: [40, 58, 60],
@@ -157,6 +170,10 @@ const EXACT = {
   hopper: [66, 66, 72],
   bookshelf: [148, 114, 72],
   scaffolding: [212, 186, 126],
+  rail: [150, 134, 108],
+  powered_rail: [188, 142, 66],
+  detector_rail: [156, 104, 88],
+  activator_rail: [144, 108, 96],
   red_bed: [199, 52, 42],
   white_bed: [228, 230, 232],
   blue_bed: [54, 72, 172],
@@ -223,17 +240,13 @@ function hashColor(str) {
     h ^= str.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const r = 90 + (h & 0x6f);
-  const g = 90 + ((h >> 8) & 0x6f);
-  const b = 90 + ((h >> 16) & 0x6f);
-  return [r, g, b];
+  return [90 + (h & 0x6f), 90 + ((h >> 8) & 0x6f), 90 + ((h >> 16) & 0x6f)];
 }
 
 export function blockColorRgb(state) {
   const s = shortId(state);
   if (EXACT[s]) return EXACT[s];
 
-  // Strip variant suffixes to inherit parent material color
   const stripped = s
     .replace(/_(stairs|slab|wall|fence|fence_gate|trapdoor|door|button|pressure_plate|sign|wall_sign|hanging_sign|carpet|pane)$/, "");
   if (EXACT[stripped]) return EXACT[stripped];
@@ -243,15 +256,15 @@ export function blockColorRgb(state) {
 
   for (const [dye, rgb] of Object.entries(DYE_COLORS)) {
     if (s.startsWith(dye + "_")) {
-      if (s.endsWith("_stained_glass") || s.endsWith("_stained_glass_pane")) return rgb;
-      if (s.endsWith("_concrete") || s.endsWith("_concrete_powder") || s.endsWith("_wool") || s.endsWith("_bed")) return rgb;
+      if (s.endsWith("_stained_glass") || s.endsWith("_stained_glass_pane") || s.endsWith("_concrete") || s.endsWith("_concrete_powder") || s.endsWith("_wool") || s.endsWith("_bed")) return rgb;
       if (s.endsWith("_terracotta")) return [Math.round(rgb[0] * 0.72 + 40), Math.round(rgb[1] * 0.62 + 30), Math.round(rgb[2] * 0.56 + 24)];
       return rgb;
     }
   }
   if (s.includes("stone")) return [126, 126, 126];
   if (s.includes("wood") || s.includes("oak") || s.includes("spruce") || s.includes("plank")) return [148, 114, 72];
-  if (s.includes("leaves") || s.includes("moss") || s.includes("grass")) return [84, 126, 52];
+  if (s.includes("moss") || s.includes("vine")) return [110, 126, 84];
+  if (s.includes("leaves") || s.includes("grass")) return [84, 126, 52];
   if (s.includes("glass")) return [192, 224, 240];
   return hashColor(s);
 }
@@ -264,36 +277,49 @@ export function blockColorHex(state) {
 export function classifyBlock(state) {
   const s = shortId(state);
   const emissive = EMISSIVE.has(s) || s.endsWith("froglight");
-  if (s === "water" || s === "ice" || s === "frosted_ice") return { kind: "translucent", opacity: 0.55, emissive };
-  if (s === "tinted_glass") return { kind: "translucent", opacity: 0.62, emissive };
+  if (s === "water" || s === "ice" || s === "frosted_ice") return { kind: "translucent", opacity: 0.56, emissive };
+  if (s === "tinted_glass") return { kind: "translucent", opacity: 0.65, emissive };
   if (s.endsWith("stained_glass") || s === "glass" || s === "slime_block" || s === "honey_block") {
     return { kind: "translucent", opacity: 0.42, emissive };
   }
   if (s.endsWith("_leaves")) return { kind: "leaves", opacity: 1.0, emissive: false };
+  if (s === "mangrove_roots") return { kind: "leaves", opacity: 1.0, emissive: false };
   if (s.endsWith("_stairs")) return { kind: "stairs", opacity: 1.0, emissive };
   if (s.endsWith("_slab")) return { kind: "slab", opacity: 1.0, emissive };
   if (s.endsWith("_bed")) return { kind: "bed", opacity: 1.0, emissive };
   if (s === "chest" || s === "trapped_chest" || s === "ender_chest") return { kind: "chest", opacity: 1.0, emissive };
-  if (s === "torch" || s === "wall_torch" || s === "soul_torch" || s === "soul_wall_torch" || s === "end_rod" || s === "lantern" || s === "soul_lantern") {
-    return { kind: "torch", opacity: 1.0, emissive: true };
+  if (s === "torch" || s === "wall_torch" || s === "soul_torch" || s === "soul_wall_torch") return { kind: "torch", opacity: 1.0, emissive: true };
+  if (s === "lantern" || s === "soul_lantern") return { kind: "lantern", opacity: 1.0, emissive: true };
+  if (s === "end_rod") return { kind: "rod", opacity: 1.0, emissive: true };
+  if (s === "chain" || s === "iron_chain") return { kind: "chain", opacity: 1.0, emissive: false };
+  if (s === "vine" || s === "glow_lichen") return { kind: "vine", opacity: 1.0, emissive: s === "glow_lichen" };
+  if (s === "pale_hanging_moss" || s === "cave_vines" || s === "cave_vines_plant" || s === "hanging_roots" || s === "weeping_vines" || s === "weeping_vines_plant" || s === "twisting_vines" || s === "twisting_vines_plant") {
+    return { kind: "hanging", opacity: 1.0, emissive: false };
   }
-  if (s.endsWith("_carpet") || s.endsWith("_pressure_plate") || s === "snow") return { kind: "carpet", opacity: 1.0, emissive };
-  if (s.endsWith("_fence") || s.endsWith("_pane") || s === "iron_bars" || s === "chain" || s === "brewing_stand") {
-    return { kind: "post", opacity: 1.0, emissive };
+  if (s === "brown_mushroom" || s === "red_mushroom") return { kind: "mushroom", opacity: 1.0, emissive: false };
+  if (s === "short_grass" || s === "tall_grass" || s === "fern" || s === "dead_bush" || s === "cobweb" || s.endsWith("_sapling") || s === "dandelion" || s === "poppy") {
+    return { kind: "cross", opacity: 1.0, emissive: false };
   }
-  if (s.endsWith("_trapdoor") || s.endsWith("_door")) return { kind: "thin", opacity: 1.0, emissive };
-  if (s === "vine" || s === "glow_lichen" || s.endsWith("_sign") || s.endsWith("_hanging_sign") || s.endsWith("_wall_sign")) {
-    return { kind: "post", opacity: 1.0, emissive };
-  }
+  if (s === "rail" || s === "powered_rail" || s === "detector_rail" || s === "activator_rail") return { kind: "rail", opacity: 1.0, emissive: false };
+  if (s.endsWith("_carpet") || s.endsWith("_pressure_plate") || s === "snow") return { kind: "carpet", opacity: 1.0, emissive: false };
+  if (s.endsWith("_wall_sign") || s.endsWith("_wall_hanging_sign")) return { kind: "wall_sign", opacity: 1.0, emissive: false };
+  if (s.endsWith("_sign") || s.endsWith("_hanging_sign")) return { kind: "sign", opacity: 1.0, emissive: false };
+  if (s.endsWith("_trapdoor")) return { kind: "trapdoor", opacity: 1.0, emissive: false };
+  if (s.endsWith("_door")) return { kind: "door", opacity: 1.0, emissive: false };
+  if (s === "ladder") return { kind: "ladder", opacity: 1.0, emissive: false };
+  if (s.endsWith("_fence")) return { kind: "fence", opacity: 1.0, emissive: false };
+  if (s.endsWith("_wall")) return { kind: "wall", opacity: 1.0, emissive: false };
+  if (s === "iron_bars" || s.endsWith("_pane")) return { kind: "bars", opacity: 1.0, emissive: false };
+  if (s === "brewing_stand") return { kind: "brewing_stand", opacity: 1.0, emissive: false };
+  if (s === "furnace" || s === "blast_furnace" || s === "smoker") return { kind: "machine", opacity: 1.0, emissive: false };
   return { kind: "cube", opacity: 1.0, emissive };
 }
 
 export function isOpaqueFullCube(state) {
   const { kind } = classifyBlock(state);
-  return kind === "cube";
+  return kind === "cube" || kind === "machine";
 }
 
-// Popular Minecraft blocks for autocomplete in block picker inputs
 export const COMMON_BLOCKS = [
   "minecraft:stone", "minecraft:smooth_stone", "minecraft:cobblestone", "minecraft:mossy_cobblestone",
   "minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks",

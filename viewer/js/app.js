@@ -1,7 +1,3 @@
-import { parseGraphScript, extractExposedParams, graphHasPython } from "./engine/graph_script.js";
-import { loadLasm, resetIds } from "./engine/graph_model.js";
-import { evaluateGraph, isAirId } from "./engine/evaluator.js";
-import { createPythonRunner, wrapStandalonePython } from "./engine/python_runner.js";
 import { blockColorHex, COMMON_BLOCKS } from "./render/block_palette.js";
 import { VoxelViewport } from "./render/viewport.js";
 
@@ -24,7 +20,6 @@ const sliceMinEl = el("slice-min");
 const sliceMaxEl = el("slice-max");
 const sliceLabelEl = el("slice-label");
 
-// Populate block picker autocomplete list
 const datalistEl = el("mc-blocks");
 for (const b of COMMON_BLOCKS) {
   const opt = document.createElement("option");
@@ -34,33 +29,35 @@ for (const b of COMMON_BLOCKS) {
 
 const viewport = new VoxelViewport(el("viewport-stage"), {
   onHover(info) {
-    if (!info) {
-      hudHoverEl.style.display = "none";
-      return;
-    }
+    if (!info) { hudHoverEl.style.display = "none"; return; }
     hudHoverEl.style.display = "block";
     hudHoverEl.innerHTML = `<strong>(${info.x}, ${info.y}, ${info.z})</strong> · ${escapeHtml(info.state)}`;
   },
 });
 
+const worker = new Worker("./js/worker.js", { type: "module" });
+
 const state = {
   catalog: [],
-  currentAsset: null, // catalog entry or { id, name, file, engine, local: true }
+  currentAsset: null,
   rawSource: "",
-  sourceKind: "vgs", // "vgs" | "lasm" | "py"
-  graph: null,
-  displayId: null,
+  sourceKind: "vgs",
   hasPython: false,
   params: [],
-  values: {},         // param key -> current value
-  evalToken: 0,
+  values: {},
+  initOverrides: null,
+  reqSeq: 0,
+  activeEvalId: 0,
+  evalBusy: false,
+  pendingEval: null,     // { autoFit }
+  sliceBusy: false,
+  pendingSlice: null,    // { minY, maxY }
+  lastStats: null,       // { blockCount, bounds, paletteCounts, evalMs, meshMs }
   evalTimer: null,
-  lastResult: null,
   activeTab: "palette",
   logs: [],
+  hasModel: false,
 };
-
-const pythonRunner = createPythonRunner((msg) => showBanner(msg, false));
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -74,6 +71,20 @@ function showBanner(msg, isError = false) {
   }
   bannerEl.className = isError ? "status-banner error" : "status-banner";
   bannerEl.textContent = msg;
+}
+
+function updateStatsHud(rendered, culled, updating = false) {
+  const st = state.lastStats;
+  if (!st) return;
+  const b = st.bounds.size;
+  hudStatsEl.style.display = "block";
+  hudStatsEl.innerHTML =
+    `<strong>${st.blockCount.toLocaleString()}</strong> blocks` +
+    ` · ${b.x}×${b.y}×${b.z}` +
+    ` · ${rendered.toLocaleString()} drawn` +
+    (culled ? ` (${culled.toLocaleString()} culled)` : "") +
+    ` · ${Math.round(st.evalMs)} ms eval / ${Math.round(st.meshMs)} ms mesh` +
+    (updating ? ` · <span style="color:#4ea1ff">updating…</span>` : "");
 }
 
 function paramKey(p) {
@@ -103,6 +114,128 @@ function guessRange(p) {
   if (p.min != null) return [p.min, Math.max(p.min + 10, Math.round(def * 2) || 64)];
   if (p.max != null) return [Math.min(0, p.max - 10), p.max];
   return [Math.min(0, Math.floor(def)), Math.max(16, Math.ceil(def * 2.5))];
+}
+
+// Worker message loop with latest-wins coalescing
+worker.onmessage = (e) => {
+  const msg = e.data;
+  if (msg.type === "status") {
+    if (!state.hasModel || /loading python/i.test(msg.message)) showBanner(msg.message, false);
+    else updateStatsHud(state.lastRendered || 0, state.lastCulled || 0, true);
+    return;
+  }
+  if (msg.type === "error") {
+    state.evalBusy = false;
+    state.sliceBusy = false;
+    state.logs.push(`[ERROR] ${msg.message}`);
+    renderDrawer();
+    showBanner(msg.message, true);
+    flushPending();
+    return;
+  }
+  if (msg.type === "loaded") {
+    if (msg.reqId !== state.activeLoadId) return;
+    state.hasPython = msg.hasPython;
+    state.params = msg.params;
+    state.values = {};
+    for (const p of state.params) {
+      const k = paramKey(p);
+      const dv = typeof p.defaultValue === "object" ? { ...p.defaultValue } : p.defaultValue;
+      state.values[k] = state.initOverrides && Object.prototype.hasOwnProperty.call(state.initOverrides, p.name)
+        ? state.initOverrides[p.name]
+        : dv;
+    }
+    state.initOverrides = null;
+    renderCatalog();
+    renderParams();
+    hudAssetEl.innerHTML = `<strong>${escapeHtml(state.currentAsset.name)}</strong> · <span class="badge ${state.hasPython ? "python" : "native"}">${state.hasPython ? "python" : "native"}</span>`;
+    requestEval(true);
+    return;
+  }
+  if (msg.type === "result") {
+    state.evalBusy = false;
+    if (msg.reqId === state.activeEvalId) {
+      state.hasModel = true;
+      state.logs = msg.logs || [];
+      state.lastRendered = msg.mesh.rendered;
+      state.lastCulled = msg.mesh.culled;
+      state.lastStats = {
+        blockCount: msg.blockCount,
+        bounds: msg.bounds,
+        paletteCounts: msg.paletteCounts,
+        evalMs: msg.evalMs,
+        meshMs: msg.meshMs,
+      };
+      viewport.setPickData(msg.pick, msg.palette, msg.bounds);
+      viewport.applyMesh(msg.mesh, msg.sliceMinY, msg.sliceMaxY, msg.autoFit);
+
+      sliceMinEl.min = String(msg.sliceMinY);
+      sliceMinEl.max = String(msg.sliceMaxY);
+      sliceMinEl.value = String(msg.sliceMinY);
+      sliceMaxEl.min = String(msg.sliceMinY);
+      sliceMaxEl.max = String(msg.sliceMaxY);
+      sliceMaxEl.value = String(msg.sliceMaxY);
+      sliceLabelEl.textContent = "all";
+
+      updateStatsHud(msg.mesh.rendered, msg.mesh.culled, Boolean(state.pendingEval));
+      renderDrawer();
+      showBanner(null);
+    }
+    flushPending();
+    return;
+  }
+  if (msg.type === "sliced") {
+    state.sliceBusy = false;
+    state.lastRendered = msg.mesh.rendered;
+    state.lastCulled = msg.mesh.culled;
+    if (state.lastStats) state.lastStats.meshMs = msg.meshMs;
+    viewport.applyMesh(msg.mesh, msg.sliceMinY, msg.sliceMaxY, false);
+    updateStatsHud(msg.mesh.rendered, msg.mesh.culled, false);
+    flushPending();
+  }
+};
+
+function flushPending() {
+  if (state.pendingEval && !state.evalBusy) {
+    const p = state.pendingEval;
+    state.pendingEval = null;
+    sendEval(p.autoFit);
+  } else if (state.pendingSlice && !state.sliceBusy && !state.evalBusy) {
+    const s = state.pendingSlice;
+    state.pendingSlice = null;
+    sendSlice(s.minY, s.maxY);
+  }
+}
+
+function sendEval(autoFit) {
+  state.evalBusy = true;
+  const reqId = ++state.reqSeq;
+  state.activeEvalId = reqId;
+  if (state.hasModel) updateStatsHud(state.lastRendered || 0, state.lastCulled || 0, true);
+  else showBanner(state.hasPython ? "Evaluating Python HDA…" : "Evaluating…", false);
+  worker.postMessage({ type: "eval", reqId, overrides: { ...state.values }, autoFit });
+}
+
+function requestEval(autoFit = false) {
+  if (state.evalBusy) {
+    state.pendingEval = { autoFit: autoFit || Boolean(state.pendingEval?.autoFit) };
+    return;
+  }
+  sendEval(autoFit);
+}
+
+function sendSlice(minY, maxY) {
+  state.sliceBusy = true;
+  const reqId = ++state.reqSeq;
+  worker.postMessage({ type: "slice", reqId, minY, maxY });
+}
+
+function requestSlice(minY, maxY) {
+  if (state.sliceBusy || state.evalBusy) {
+    state.pendingSlice = { minY, maxY };
+    return;
+  }
+  sendSlice(minY, maxY);
 }
 
 function renderCatalog() {
@@ -141,6 +274,9 @@ function renderCatalog() {
 }
 
 async function loadCatalogAsset(asset, initialOverrides = null) {
+  state.hasModel = false;
+  state.pendingEval = null;
+  state.pendingSlice = null;
   showBanner(`Loading ${asset.name}…`);
   try {
     const res = await fetch(ASSETS_BASE + asset.file);
@@ -155,39 +291,14 @@ async function loadCatalogAsset(asset, initialOverrides = null) {
 }
 
 function applySource(assetMeta, text, ext, initialOverrides = null) {
-  resetIds();
   state.currentAsset = assetMeta;
   state.rawSource = text;
   state.sourceKind = ext === "py" ? "py" : (ext === "lasm" || ext === "json" ? "lasm" : "vgs");
+  state.initOverrides = initialOverrides;
   state.logs = [];
-
-  let parsed;
-  if (state.sourceKind === "lasm") {
-    const l = loadLasm(text);
-    parsed = { graph: l.graph, display: l.graph.output };
-  } else if (state.sourceKind === "py") {
-    parsed = wrapStandalonePython(assetMeta.name || "Python Script", text);
-  } else {
-    parsed = parseGraphScript(text);
-  }
-
-  state.graph = parsed.graph;
-  state.displayId = parsed.display;
-  state.hasPython = graphHasPython(parsed.graph);
-  state.params = extractExposedParams(parsed.graph);
-  state.values = {};
-  for (const p of state.params) {
-    const k = paramKey(p);
-    const dv = typeof p.defaultValue === "object" ? { ...p.defaultValue } : p.defaultValue;
-    state.values[k] = initialOverrides && Object.prototype.hasOwnProperty.call(initialOverrides, p.name)
-      ? initialOverrides[p.name]
-      : dv;
-  }
-
-  renderCatalog();
-  renderParams();
-  hudAssetEl.innerHTML = `<strong>${escapeHtml(assetMeta.name)}</strong> · <span class="badge ${state.hasPython ? "python" : "native"}">${state.hasPython ? "python" : "native"}</span>`;
-  runEvaluation(true);
+  const reqId = ++state.reqSeq;
+  state.activeLoadId = reqId;
+  worker.postMessage({ type: "load", reqId, name: assetMeta.name, text, sourceKind: state.sourceKind });
 }
 
 function renderParams() {
@@ -362,80 +473,16 @@ function renderParams() {
 function scheduleEval() {
   if (!autoEvalEl.checked) return;
   clearTimeout(state.evalTimer);
-  const delay = state.hasPython ? 420 : 120;
-  state.evalTimer = setTimeout(() => runEvaluation(false), delay);
-}
-
-async function runEvaluation(autoFit = false) {
-  if (!state.graph) return;
-  const token = ++state.evalToken;
-  showBanner(state.hasPython ? "Evaluating Python HDA…" : "Evaluating…");
-  await new Promise((r) => requestAnimationFrame(r));
-
-  const t0 = performance.now();
-  try {
-    const res = await evaluateGraph(state.graph, {
-      displayId: state.displayId,
-      overrides: { ...state.values },
-      pythonRunner: state.hasPython ? pythonRunner : null,
-      isCancelled: () => token !== state.evalToken,
-    });
-    if (token !== state.evalToken) return;
-    const dt = performance.now() - t0;
-    state.lastResult = res;
-    if (res.geometry.prints.length) {
-      state.logs = [...res.geometry.prints];
-    }
-    if (res.geometry.diagnostics.length) {
-      for (const d of res.geometry.diagnostics) {
-        state.logs.push(`[${d.level.toUpperCase()}] ${d.title}: ${d.message}`);
-      }
-    }
-
-    const rStats = viewport.setModel(res.geometry, res.palette, res.bounds, autoFit);
-    const minY = res.bounds.min.y;
-    const maxY = Math.max(minY, res.bounds.max.y - 1);
-    sliceMinEl.min = String(minY);
-    sliceMinEl.max = String(maxY);
-    sliceMinEl.value = String(minY);
-    sliceMaxEl.min = String(minY);
-    sliceMaxEl.max = String(maxY);
-    sliceMaxEl.value = String(maxY);
-    sliceLabelEl.textContent = "all";
-
-    const b = res.bounds.size;
-    hudStatsEl.style.display = "block";
-    hudStatsEl.innerHTML =
-      `<strong>${res.geometry.blocks.size.toLocaleString()}</strong> blocks` +
-      ` · ${b.x}×${b.y}×${b.z}` +
-      ` · ${rStats.rendered.toLocaleString()} drawn` +
-      (rStats.culled ? ` (${rStats.culled.toLocaleString()} culled)` : "") +
-      ` · ${dt.toFixed(0)} ms`;
-
-    renderDrawer();
-    showBanner(null);
-  } catch (err) {
-    if (token !== state.evalToken) return;
-    console.error(err);
-    state.logs.push(`[ERROR] ${err.message}`);
-    renderDrawer();
-    showBanner(err.message, true);
-  }
+  const delay = state.hasPython ? 180 : 40;
+  state.evalTimer = setTimeout(() => requestEval(false), delay);
 }
 
 function renderDrawer() {
   if (state.activeTab === "palette") {
-    const res = state.lastResult;
-    if (!res) { drawerBodyEl.textContent = "No result yet."; return; }
-    const counts = new Map();
-    for (const sid of res.geometry.blocks.values()) {
-      if (isAirId(res.palette, sid)) continue;
-      const st = res.palette.stateOf(sid);
-      counts.set(st, (counts.get(st) || 0) + 1);
-    }
-    const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-    drawerBodyEl.innerHTML = `<div class="palette-grid">${sorted.map(([st, c]) =>
-      `<div class="pal-item"><span class="swatch" style="background:${blockColorHex(st)}"></span><span class="pal-name" title="${escapeHtml(st)}">${escapeHtml(st.replace("minecraft:", ""))}</span><span class="pal-count">${c.toLocaleString()}</span></div>`
+    const st = state.lastStats;
+    if (!st) { drawerBodyEl.textContent = "No result yet."; return; }
+    drawerBodyEl.innerHTML = `<div class="palette-grid">${st.paletteCounts.map(([name, c]) =>
+      `<div class="pal-item"><span class="swatch" style="background:${blockColorHex(name)}"></span><span class="pal-name" title="${escapeHtml(name)}">${escapeHtml(name.replace("minecraft:", ""))}</span><span class="pal-count">${c.toLocaleString()}</span></div>`
     ).join("")}</div>`;
   } else if (state.activeTab === "console") {
     drawerBodyEl.innerHTML = state.logs.length
@@ -466,41 +513,29 @@ function updateUrlHash() {
 
 function patchSourceWithValues() {
   let text = state.rawSource;
-  if (state.sourceKind === "lasm") {
-    return text;
-  }
+  if (state.sourceKind === "lasm") return text;
   const mod = getModifiedParamsByName();
   if (Object.keys(mod).length === 0) return text;
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    // Patch root-level GraphScript nodes: foo = number_input name="Mode" ... value=0
     for (const p of state.params) {
       if (!(p.name in mod)) continue;
       const v = mod[p.name];
       if (p.kind === "node") {
         const nameMatch = line.includes(`name="${p.name}"`) || line.includes(`name=${p.name}`);
         if (nameMatch && !/^\s/.test(line)) {
-          if (p.type === "INT" || p.type === "FLOAT") {
-            lines[i] = line.replace(/\bvalue=[^\s]+/, `value=${v}`);
-          } else if (p.type === "BLOCK") {
-            lines[i] = line.replace(/\bblock="[^"]*"|\bblock=[^\s]+/, `block="${v}"`);
-          } else if (p.type === "VECTOR" && v && typeof v === "object") {
-            lines[i] = line.replace(/\bvector=\[[^\]]*\]/, `vector=[${v.x},${v.y},${v.z}]`);
-          }
+          if (p.type === "INT" || p.type === "FLOAT") lines[i] = line.replace(/\bvalue=[^\s]+/, `value=${v}`);
+          else if (p.type === "BLOCK") lines[i] = line.replace(/\bblock="[^"]*"|\bblock=[^\s]+/, `block="${v}"`);
+          else if (p.type === "VECTOR" && v && typeof v === "object") lines[i] = line.replace(/\bvector=\[[^\]]*\]/, `vector=[${v.x},${v.y},${v.z}]`);
         }
       } else if (p.kind === "py") {
         const re = new RegExp(`^(\\s*#\\s*@param\\s+${p.name}\\s+\\w+\\s+(?:"[^"]*"|'[^']*'|\\S+)\\s+)([^\\s]+)`);
         if (re.test(line)) {
-          if (p.type === "BLOCK") {
-            lines[i] = line.replace(re, `$1"${v}"`);
-          } else if (p.type === "BOOL") {
-            lines[i] = line.replace(re, `$1${v ? "true" : "false"}`);
-          } else if (p.type === "CHOICE") {
-            lines[i] = line.replace(new RegExp(`^(\\s*#\\s*@param\\s+${p.name}\\s+choice\\s+.*?)(\\s+default=\\S+)?$`), `$1 default=${v}`);
-          } else {
-            lines[i] = line.replace(re, `$1${v}`);
-          }
+          if (p.type === "BLOCK") lines[i] = line.replace(re, `$1"${v}"`);
+          else if (p.type === "BOOL") lines[i] = line.replace(re, `$1${v ? "true" : "false"}`);
+          else if (p.type === "CHOICE") lines[i] = line.replace(new RegExp(`^(\\s*#\\s*@param\\s+${p.name}\\s+choice\\s+.*?)(\\s+default=\\S+)?$`), `$1 default=${v}`);
+          else lines[i] = line.replace(re, `$1${v}`);
         }
       }
     }
@@ -517,17 +552,15 @@ function downloadBlob(content, filename, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 
-// Wire controls
 assetSearchEl.addEventListener("input", renderCatalog);
-
-el("btn-eval").addEventListener("click", () => runEvaluation(false));
+el("btn-eval").addEventListener("click", () => requestEval(false));
 el("btn-reset").addEventListener("click", () => {
   for (const p of state.params) {
     state.values[paramKey(p)] = typeof p.defaultValue === "object" ? { ...p.defaultValue } : p.defaultValue;
   }
   renderParams();
   updateUrlHash();
-  runEvaluation(false);
+  requestEval(false);
 });
 
 el("btn-share").addEventListener("click", async () => {
@@ -559,14 +592,12 @@ el("btn-export-src").addEventListener("click", () => {
 });
 
 el("btn-screenshot").addEventListener("click", () => {
-  const url = viewport.screenshotDataUrl();
   const a = document.createElement("a");
-  a.href = url;
+  a.href = viewport.screenshotDataUrl();
   a.download = `${state.currentAsset?.id || "vitruvius"}.png`;
   a.click();
 });
 
-// Camera presets
 document.querySelectorAll("[data-cam]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const mode = btn.dataset.cam;
@@ -574,7 +605,6 @@ document.querySelectorAll("[data-cam]").forEach((btn) => {
   });
 });
 
-// Viewport toggles
 const wireToggle = (id, fn) => {
   const b = el(id);
   b.addEventListener("click", () => {
@@ -588,24 +618,16 @@ wireToggle("tog-axes", (v) => viewport.setAxesVisible(v));
 wireToggle("tog-edges", (v) => viewport.setEdgesVisible(v));
 wireToggle("tog-spin", (v) => viewport.setTurntable(v));
 
-// Y-layer slice sliders
 const updateSlice = () => {
   let lo = Number(sliceMinEl.value), hi = Number(sliceMaxEl.value);
   if (lo > hi) [lo, hi] = [hi, lo];
-  const stats = viewport.setSlice(lo, hi);
   const fullLo = Number(sliceMinEl.min), fullHi = Number(sliceMaxEl.max);
   sliceLabelEl.textContent = (lo === fullLo && hi === fullHi) ? "all" : `${lo}..${hi}`;
-  if (state.lastResult) {
-    const b = state.lastResult.bounds.size;
-    hudStatsEl.innerHTML =
-      `<strong>${state.lastResult.geometry.blocks.size.toLocaleString()}</strong> blocks` +
-      ` · ${b.x}×${b.y}×${b.z} · ${stats.rendered.toLocaleString()} drawn`;
-  }
+  requestSlice(lo, hi);
 };
 sliceMinEl.addEventListener("input", updateSlice);
 sliceMaxEl.addEventListener("input", updateSlice);
 
-// Drawer tabs & toggle
 document.querySelectorAll("[data-tab]").forEach((btn) => {
   btn.addEventListener("click", () => {
     state.activeTab = btn.dataset.tab;
@@ -620,11 +642,11 @@ el("btn-drawer-toggle").addEventListener("click", () => {
   el("btn-drawer-toggle").textContent = collapsed ? "Expand ▴" : "Collapse ▾";
 });
 
-// Local file drop / picker
 const handleLocalFile = async (file) => {
   if (!file) return;
   const text = await file.text();
   const ext = file.name.toLowerCase().split(".").pop();
+  state.hasModel = false;
   applySource({
     id: "local_" + file.name,
     name: file.name.replace(/\.[^.]+$/, ""),
@@ -639,7 +661,6 @@ const dropzone = el("dropzone");
 ["dragleave", "drop"].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
 dropzone.addEventListener("drop", (e) => handleLocalFile(e.dataTransfer?.files?.[0]));
 
-// Boot
 async function init() {
   try {
     const res = await fetch(ASSETS_BASE + "catalog.json");
@@ -652,12 +673,12 @@ async function init() {
     const wantId = hash.get("asset");
     let initOverrides = null;
     if (hash.get("p")) {
-      try { initOverrides = JSON.parse(hash.get("p")); } catch { /* ignore bad hash */ }
+      try { initOverrides = JSON.parse(hash.get("p")); } catch { /* ignore */ }
     }
     const start = state.catalog.find((a) => a.id === wantId) || state.catalog[0];
     if (start) await loadCatalogAsset(start, initOverrides);
   } catch (err) {
-    showBanner(`Could not load asset catalog: ${err.message}. Serve this repo over HTTP (e.g. python -m http.server).`, true);
+    showBanner(`Could not load asset catalog: ${err.message}. Serve this repo over HTTP.`, true);
   }
 }
 
