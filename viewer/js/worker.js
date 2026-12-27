@@ -4,7 +4,7 @@
 import { parseGraphScript, extractExposedParams, graphHasPython } from "./engine/graph_script.js";
 import { loadLasm, resetIds } from "./engine/graph_model.js";
 import { evaluateGraph, unpackPos, isAirId } from "./engine/evaluator.js";
-import { createPythonRunner, wrapStandalonePython } from "./engine/python_runner.js";
+import { createPythonRunner, wrapStandalonePython, ensurePyodide, releasePythonHandles } from "./engine/python_runner.js";
 import { buildVoxelMesh } from "./render/mesher.js";
 
 let current = null; // { graph, displayId, hasPython, params, rawSource, sourceKind }
@@ -72,6 +72,12 @@ function paletteBreakdown(palette, counts) {
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
+    if (msg.type === "prewarm") {
+      ensurePyodide(() => {}).then(() => {
+        self.postMessage({ type: "prewarmed" });
+      }).catch(() => {});
+      return;
+    }
     if (msg.type === "load") {
       resetIds();
       let parsed;
@@ -106,6 +112,7 @@ self.onmessage = async (e) => {
         overrides: msg.overrides || {},
         pythonRunner: current.hasPython ? pythonRunner : null,
       });
+      if (current.hasPython) releasePythonHandles();
       const evalMs = performance.now() - t0;
       const packed = packGeometry(res);
       lastData = packed;

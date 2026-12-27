@@ -57,6 +57,7 @@ const state = {
   activeTab: "palette",
   logs: [],
   hasModel: false,
+  prewarmSent: false,
 };
 
 function escapeHtml(s) {
@@ -119,6 +120,9 @@ function guessRange(p) {
 // Worker message loop with latest-wins coalescing
 worker.onmessage = (e) => {
   const msg = e.data;
+  if (msg.type === "prewarmed") {
+    return;
+  }
   if (msg.type === "status") {
     if (!state.hasModel || /loading python/i.test(msg.message)) showBanner(msg.message, false);
     else updateStatsHud(state.lastRendered || 0, state.lastCulled || 0, true);
@@ -180,6 +184,12 @@ worker.onmessage = (e) => {
       updateStatsHud(msg.mesh.rendered, msg.mesh.culled, Boolean(state.pendingEval));
       renderDrawer();
       showBanner(null);
+
+      // Silently pre-warm Pyodide in the background once the initial native asset is rendered!
+      if (!state.prewarmSent && !state.hasPython) {
+        state.prewarmSent = true;
+        setTimeout(() => worker.postMessage({ type: "prewarm" }), 400);
+      }
     }
     flushPending();
     return;
@@ -379,7 +389,19 @@ function renderParams() {
         slider.addEventListener("input", () => {
           const v = p.type === "INT" ? Math.round(Number(slider.value)) : Number(slider.value);
           num.value = String(v);
-          onChange(v);
+          const heavyPy = state.hasPython && (state.lastStats?.evalMs || 0) > 250;
+          if (heavyPy) {
+            state.values[k] = v;
+            row.classList.toggle("modified", !sameValue(v, p.defaultValue));
+          } else {
+            onChange(v);
+          }
+        });
+        slider.addEventListener("change", () => {
+          const v = p.type === "INT" ? Math.round(Number(slider.value)) : Number(slider.value);
+          if (state.hasPython && (state.lastStats?.evalMs || 0) > 250) {
+            onChange(v);
+          }
         });
         num.addEventListener("change", () => {
           let v = Number(num.value);

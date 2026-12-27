@@ -219,6 +219,7 @@ export class GraphEvaluator {
     this.overrides = options.overrides || (parent ? parent.overrides : {});
     this.pythonRunner = options.pythonRunner || (parent ? parent.pythonRunner : null);
     this.isCancelled = options.isCancelled || (parent ? parent.isCancelled : () => false);
+    this.displayId = options.displayId || (parent ? parent.displayId : null);
     this.parameter = null;
     this.memo = new Map();
     this.visiting = new Set();
@@ -977,6 +978,7 @@ export class GraphEvaluator {
             extra[p.name] = p.type === "BOOL" ? (v !== 0) : (p.type === "INT" || p.type === "CHOICE" ? Math.round(v) : v);
           }
         }
+        const consumerAnalysis = analyzePythonConsumers(this.graph, n, this.displayId);
         return this.pythonRunner({
           code: n.code || "",
           geo1: first,
@@ -985,6 +987,8 @@ export class GraphEvaluator {
           a, b, c, seed: resolvedSeed,
           params: extra,
           nodeName: n.name,
+          trackGroups: consumerAnalysis.needsGroups,
+          exportJs: consumerAnalysis.needsJsExport,
         });
       }
       case "OUTPUT":
@@ -1006,4 +1010,32 @@ export async function evaluateGraph(graph, options = {}) {
 
 export function isAirId(palette, sid) {
   return sid === 0 || isAir(palette.stateOf(sid));
+}
+
+// Check if a Python node's output groups are ever read (by itself or downstream), and whether JS export is needed.
+function analyzePythonConsumers(graph, node, displayId) {
+  const nodeId = node.id;
+  let needsGroups = Boolean(node.code && /\.(group|groups)\s*\(/.test(node.code));
+  let needsJsExport = nodeId === displayId;
+  let hasConsumer = false;
+  for (const m of graph.nodes) {
+    let uses = false;
+    for (const w of Object.values(m.inputs || {})) {
+      if (sourceId(w) === nodeId) { uses = true; break; }
+    }
+    if (!uses) continue;
+    hasConsumer = true;
+    if (m.op === "PYTHON") {
+      if (m.code && /\.(group|groups)\s*\(/.test(m.code)) needsGroups = true;
+    } else if (m.op === "OUTPUT") {
+      needsJsExport = true;
+    } else {
+      needsJsExport = true;
+      if (m.op === "GROUP" || m.op === "BLAST" || m.op === "REPLACE" || m.op === "SET_PROPERTY") {
+        needsGroups = true;
+      }
+    }
+  }
+  if (!hasConsumer) needsJsExport = true;
+  return { needsGroups, needsJsExport };
 }
