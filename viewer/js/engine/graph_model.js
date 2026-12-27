@@ -337,6 +337,7 @@ export function createNode(op, name) {
   if (op === "MIRROR") n.axis = 0;
   if (op === "GROUP") n.group = "group1";
   if (op === "REPLACE") { n.match = "minecraft:stone_bricks"; n.block = "minecraft:mossy_stone_bricks"; }
+  if (op === "SET_PROPERTY") { n.block = ""; }
   if (op === "SHELL") { n.thickness = 1; n.block = "minecraft:stone"; }
   if (op === "BLOCK_STATE" || op === "BLOCK_STATE_INPUT") n.block = "minecraft:oak_planks";
   if (op === "SHAPE") { n.vector = { x: 5, y: 5, z: 5 }; n.thickness = 1; n.fill = ""; }

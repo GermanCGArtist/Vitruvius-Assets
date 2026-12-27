@@ -16,7 +16,7 @@ const pythonRunner = createPythonRunner((msg) => {
 
 function collectTransferables(mesh) {
   const list = [];
-  for (const key of ["solid", "emissive", "translucent", "leaves", "cutout"]) {
+  for (const key of ["solid", "components", "emissive", "translucent", "leaves", "cutout"]) {
     const b = mesh[key];
     if (!b) continue;
     list.push(b.pos.buffer, b.norm.buffer, b.uv.buffer, b.col.buffer, b.idx.buffer);

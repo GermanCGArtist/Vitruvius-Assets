@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { buildComponentAtlasCanvas } from "./component_tiles.js";
 
 function makeCubeTexture(bordered = true) {
   const c = document.createElement("canvas");
@@ -174,8 +175,14 @@ export class VoxelViewport {
     this.texGlass = makeGlassTexture();
     this.texLeaves = makeLeavesTexture();
     this.texVine = makeCutoutVineTexture();
+    this.texComponents = new THREE.CanvasTexture(buildComponentAtlasCanvas());
+    this.texComponents.colorSpace = THREE.SRGBColorSpace;
+    this.texComponents.magFilter = THREE.NearestFilter;
+    this.texComponents.minFilter = THREE.NearestFilter;
+    this.texComponents.generateMipmaps = false;
 
     this.matSolid = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.texBorder, roughness: 0.88, metalness: 0.03 });
+    this.matComponents = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.texComponents, roughness: 0.78, metalness: 0.08 });
     this.matEmissive = new THREE.MeshBasicMaterial({ vertexColors: true, map: this.texSmooth });
     this.matTrans = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.texGlass, transparent: true, opacity: 0.44, roughness: 0.2, metalness: 0.1, depthWrite: false, side: THREE.FrontSide });
     this.matLeaves = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.texLeaves, alphaTest: 0.42, roughness: 0.92, side: THREE.DoubleSide });
@@ -286,6 +293,7 @@ export class VoxelViewport {
     this.clearMeshes();
     const layers = [
       [mesh.solid, this.matSolid, 0],
+      [mesh.components, this.matComponents, 0],
       [mesh.leaves, this.matLeaves, 0],
       [mesh.cutout, this.matCutout, 0],
       [mesh.emissive, this.matEmissive, 0],

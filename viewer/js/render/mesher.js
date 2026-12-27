@@ -3,6 +3,7 @@
 
 import { shortId, stateProperties, isAir } from "../engine/block_utils.js";
 import { blockColorRgb, classifyBlock } from "./block_palette.js";
+import { TILE, tileQuadUVs, rotFromPlusU } from "./component_tiles.js";
 
 // SRGB [0..255] -> linear [0..1] for accurate Three.js vertexColors lighting
 const SRGB_TO_LIN = new Float32Array(256);
@@ -77,6 +78,49 @@ class MeshBuilder {
     }
     this.vCount += 4;
     this.iCount += 6;
+  }
+
+  // Push one CCW quad with explicit per-vertex [u,v] pairs (for rotated atlas tiles!)
+  quadUV(p0, p1, p2, p3, nx, ny, nz, lr, lg, lb, uvs, s0 = 1, s1 = 1, s2 = 1, s3 = 1, flipDiag = false) {
+    this.ensure(4, 6);
+    const vo = this.vCount;
+    const p = this.pos, n = this.norm, uv = this.uv, c = this.col;
+    const vp = vo * 3, vu = vo * 2;
+    p[vp] = p0[0]; p[vp + 1] = p0[1]; p[vp + 2] = p0[2];
+    p[vp + 3] = p1[0]; p[vp + 4] = p1[1]; p[vp + 5] = p1[2];
+    p[vp + 6] = p2[0]; p[vp + 7] = p2[1]; p[vp + 8] = p2[2];
+    p[vp + 9] = p3[0]; p[vp + 10] = p3[1]; p[vp + 11] = p3[2];
+    for (let k = 0; k < 4; k++) { const o = vp + k * 3; n[o] = nx; n[o + 1] = ny; n[o + 2] = nz; }
+    uv[vu] = uvs[0][0]; uv[vu + 1] = uvs[0][1];
+    uv[vu + 2] = uvs[1][0]; uv[vu + 3] = uvs[1][1];
+    uv[vu + 4] = uvs[2][0]; uv[vu + 5] = uvs[2][1];
+    uv[vu + 6] = uvs[3][0]; uv[vu + 7] = uvs[3][1];
+    c[vp] = lr * s0; c[vp + 1] = lg * s0; c[vp + 2] = lb * s0;
+    c[vp + 3] = lr * s1; c[vp + 4] = lg * s1; c[vp + 5] = lb * s1;
+    c[vp + 6] = lr * s2; c[vp + 7] = lg * s2; c[vp + 8] = lb * s2;
+    c[vp + 9] = lr * s3; c[vp + 10] = lg * s3; c[vp + 11] = lb * s3;
+    const io = this.iCount, idx = this.idx;
+    if (!flipDiag) {
+      idx[io] = vo; idx[io + 1] = vo + 1; idx[io + 2] = vo + 2;
+      idx[io + 3] = vo; idx[io + 4] = vo + 2; idx[io + 5] = vo + 3;
+    } else {
+      idx[io] = vo + 1; idx[io + 1] = vo + 2; idx[io + 2] = vo + 3;
+      idx[io + 3] = vo + 1; idx[io + 4] = vo + 3; idx[io + 5] = vo;
+    }
+    this.vCount += 4;
+    this.iCount += 6;
+  }
+
+  // Axis-aligned box mapped to a single atlas tile across all 6 faces
+  tileBox(x0, y0, z0, x1, y1, z1, tileIdx, lr = 1, lg = 1, lb = 1, faces = 63, topTile = tileIdx) {
+    const uvs = tileQuadUVs(tileIdx, 0);
+    const tUvs = topTile === tileIdx ? uvs : tileQuadUVs(topTile, 0);
+    if (faces & 1) this.quadUV([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0], 0,1,0, lr,lg,lb, tUvs, 1,1,1,1);
+    if (faces & 2) this.quadUV([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1], 0,-1,0, lr,lg,lb, uvs, 0.58,0.58,0.58,0.58);
+    if (faces & 4) this.quadUV([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1], 1,0,0, lr,lg,lb, uvs, 0.88,0.88,0.88,0.88);
+    if (faces & 8) this.quadUV([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0], -1,0,0, lr,lg,lb, uvs, 0.88,0.88,0.88,0.88);
+    if (faces & 16) this.quadUV([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], 0,0,1, lr,lg,lb, uvs, 0.78,0.78,0.78,0.78);
+    if (faces & 32) this.quadUV([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0], 0,0,-1, lr,lg,lb, uvs, 0.78,0.78,0.78,0.78);
   }
 
   // Axis-aligned box [x0..x1, y0..y1, z0..z1] with guaranteed CCW outward winding
@@ -195,10 +239,38 @@ function addOffsetBox(b, x, y, z, x0, y0, z0, x1, y1, z1, lr, lg, lb, faces = 63
   b.box(x + x0, y + y0, z + z0, x + x1, y + y1, z + z1, lr, lg, lb, true, faces);
 }
 
+const FACE_NAME = ["up", "down", "east", "west", "south", "north"];
+const FACE_U_DIR = [[1,0,0], [1,0,0], [0,0,-1], [0,0,1], [1,0,0], [-1,0,0]];
+const FACE_V_DIR = [[0,0,-1], [0,0,1], [0,1,0], [0,1,0], [0,1,0], [0,1,0]];
+const DIR_VEC = {
+  up: [0,1,0], down: [0,-1,0], east: [1,0,0], west: [-1,0,0], south: [0,0,1], north: [0,0,-1],
+};
+const OPP_DIR = { up: "down", down: "up", east: "west", west: "east", south: "north", north: "south" };
+// Maps diode `facing` (input side) -> top-face UV rotation so tile +V points toward output (opposite facing)
+const DIODE_OUT_ROT = { south: 0, west: 1, north: 2, east: 3 };
+
+function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+// Map local (lx, lz) inside a horizontal diode oriented by MC `facing` (input=+Z in local, output=-Z in local)
+function diodePt(x, y, z, facing, lx, ly, lz) {
+  const dx = lx - 0.5, dz = lz - 0.5;
+  if (facing === "north") return [x + 0.5 - dx, y + ly, z + 0.5 - dz];
+  if (facing === "east")  return [x + 0.5 + dz, y + ly, z + 0.5 - dx];
+  if (facing === "west")  return [x + 0.5 - dz, y + ly, z + 0.5 + dx];
+  return [x + 0.5 + dx, y + ly, z + 0.5 + dz]; // south: local +Z = south (input), local -Z = north (output)
+}
+
+function diodeBox(b, x, y, z, facing, lx0, ly0, lz0, lx1, ly1, lz1, lr, lg, lb) {
+  const a = diodePt(x, y, z, facing, lx0, ly0, lz0);
+  const c = diodePt(x, y, z, facing, lx1, ly1, lz1);
+  b.box(Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.min(a[2], c[2]),
+        Math.max(a[0], c[0]), Math.max(a[1], c[1]), Math.max(a[2], c[2]), lr, lg, lb);
+}
+
 // Build complete mesh payload from flat typed voxel arrays (zero Three.js!)
 export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMaxY) {
   const count = xs.length;
-  if (count === 0) return { solid: null, emissive: null, translucent: null, leaves: null, cutout: null, rendered: 0, culled: 0 };
+  if (count === 0) return { solid: null, components: null, emissive: null, translucent: null, leaves: null, cutout: null, rendered: 0, culled: 0 };
 
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -209,16 +281,22 @@ export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMa
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  if (minX === Infinity) return { solid: null, emissive: null, translucent: null, leaves: null, cutout: null, rendered: 0, culled: 0 };
+  if (minX === Infinity) return { solid: null, components: null, emissive: null, translucent: null, leaves: null, cutout: null, rendered: 0, culled: 0 };
 
   // Pre-classify palette
+  const FULL_COMPONENT_KINDS = new Set([
+    "observer", "dispenser", "dropper", "redstone_block", "note_block",
+    "target", "barrel", "redstone_lamp", "crafter", "copper_bulb", "shulker_box",
+  ]);
   const info = palette.map((st, id) => {
     if (id === 0 || isAir(st)) return null;
     const cls = classifyBlock(st);
     const rgb = blockColorRgb(st);
     const [lr, lg, lb] = linRgb(rgb);
     const props = st.includes("[") ? stateProperties(st) : {};
-    const opaque = (cls.kind === "cube" || cls.kind === "machine") && !cls.emissive;
+    const isRetractedPiston = (cls.kind === "piston" || cls.kind === "sticky_piston") && props.extended !== "true";
+    const opaque = ((cls.kind === "cube" || cls.kind === "machine") && !cls.emissive)
+      || FULL_COMPONENT_KINDS.has(cls.kind) || isRetractedPiston;
     const short = shortId(st);
     return { ...cls, short, props, lr, lg, lb, opaque, connectsFence: opaque || cls.kind === "fence" || cls.kind === "wall" || cls.kind === "bars" };
   });
@@ -241,10 +319,44 @@ export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMa
   };
 
   const solid = new MeshBuilder(Math.min(200_000, Math.max(1024, count * 2)));
+  const components = new MeshBuilder(Math.max(512, count * 4));
   const emissive = new MeshBuilder(1024);
   const translucent = new MeshBuilder(Math.max(512, Math.floor(count * 0.5)));
   const leaves = new MeshBuilder(1024);
   const cutout = new MeshBuilder(1024);
+
+  // Emit a textured opaque cube into `components` with AO + face shading + per-face atlas tile & UV rotation
+  const emitTileCube = (x, y, z, cr, cg, cb, faceFn) => {
+    let anyFace = false;
+    for (let f = 0; f < 6; f++) {
+      const cf = CUBE_FACES[f];
+      const nx = x + cf.d[0], ny = y + cf.d[1], nz = z + cf.d[2];
+      if (isOpaque(nx, ny, nz)) continue;
+      anyFace = true;
+      const [ux, uy, uz] = cf.u, [vx, vy, vz] = cf.v;
+      const ao = new Array(4);
+      for (let k = 0; k < 4; k++) {
+        const su = cf.su[k], sv = cf.sv[k];
+        const b1 = isOpaque(nx + ux * su, ny + uy * su, nz + uz * su) ? 1 : 0;
+        const b2 = isOpaque(nx + vx * sv, ny + vy * sv, nz + vz * sv) ? 1 : 0;
+        const bc = (b1 && b2) ? 1 : (isOpaque(nx + ux * su + vx * sv, ny + uy * su + vy * sv, nz + uz * su + vz * sv) ? 1 : 0);
+        ao[k] = aoValue(b1, b2, bc) * cf.sh;
+      }
+      const { tile, rot } = faceFn(f, FACE_NAME[f]);
+      const uvs = tileQuadUVs(tile, rot || 0);
+      const p = cf.p;
+      components.quadUV(
+        [x + p[0][0], y + p[0][1], z + p[0][2]],
+        [x + p[1][0], y + p[1][1], z + p[1][2]],
+        [x + p[2][0], y + p[2][1], z + p[2][2]],
+        [x + p[3][0], y + p[3][1], z + p[3][2]],
+        cf.d[0], cf.d[1], cf.d[2],
+        cr, cg, cb, uvs, ao[0], ao[1], ao[2], ao[3],
+        (ao[0] + ao[2]) < (ao[1] + ao[3]),
+      );
+    }
+    return anyFace;
+  };
 
   let rendered = 0, culled = 0;
 
@@ -349,7 +461,197 @@ export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMa
 
     rendered++;
 
-    if (kind === "stairs") {
+    if (kind === "observer") {
+      const fc = props.facing || "north";
+      const bk = OPP_DIR[fc] || "south";
+      const bv = DIR_VEC[bk] || [0,0,1];
+      const on = props.powered === "true";
+      const shown = emitTileCube(x, y, z, 1, 1, 1, (f, fn) => {
+        if (fn === fc) return { tile: TILE.OBS_FACE, rot: 0 };
+        if (fn === bk) return { tile: on ? TILE.OBS_BACK_ON : TILE.OBS_BACK_OFF, rot: 0 };
+        return { tile: TILE.OBS_SIDE, rot: rotFromPlusU(dot3(bv, FACE_U_DIR[f]), dot3(bv, FACE_V_DIR[f])) };
+      });
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "dispenser" || kind === "dropper") {
+      const fc = props.facing || "north";
+      const frontTile = kind === "dispenser" ? TILE.DISPENSER_FRONT : TILE.DROPPER_FRONT;
+      const shown = emitTileCube(x, y, z, 1, 1, 1, (f, fn) => {
+        if (fn === fc) return { tile: frontTile, rot: 0 };
+        if (fn === "up" || fn === "down") return { tile: TILE.MACHINE_TOP, rot: 0 };
+        return { tile: TILE.MACHINE_SIDE, rot: 0 };
+      });
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "piston" || kind === "sticky_piston") {
+      const fc = props.facing || "north";
+      const bk = OPP_DIR[fc] || "south";
+      const fv = DIR_VEC[fc] || [0,0,-1];
+      const sticky = kind === "sticky_piston";
+      const headTile = sticky ? TILE.PISTON_HEAD_STICKY : TILE.PISTON_HEAD;
+      if (props.extended !== "true") {
+        const shown = emitTileCube(x, y, z, 1, 1, 1, (f, fn) => {
+          if (fn === fc) return { tile: headTile, rot: 0 };
+          if (fn === bk) return { tile: TILE.PISTON_BACK, rot: 0 };
+          return { tile: TILE.PISTON_SIDE, rot: rotFromPlusU(dot3(fv, FACE_U_DIR[f]), dot3(fv, FACE_V_DIR[f])) };
+        });
+        if (!shown) { rendered--; culled++; }
+      } else {
+        // Extended piston body (recessed 4/16 on facing side)
+        const bx0 = fc === "west" ? 0.25 : 0, bx1 = fc === "east" ? 0.75 : 1;
+        const by0 = fc === "down" ? 0.25 : 0, by1 = fc === "up" ? 0.75 : 1;
+        const bz0 = fc === "north" ? 0.25 : 0, bz1 = fc === "south" ? 0.75 : 1;
+        components.tileBox(x + bx0, y + by0, z + bz0, x + bx1, y + by1, z + bz1, TILE.PISTON_BACK);
+        // Short exposed shaft + head slab
+        const hx0 = x + fv[0] * 0.75, hy0 = y + fv[1] * 0.75, hz0 = z + fv[2] * 0.75;
+        components.tileBox(hx0 + 0.375, hy0 + 0.375, hz0 + 0.375, hx0 + 0.625, hy0 + 0.625, hz0 + 0.625, TILE.PISTON_HEAD);
+      }
+      continue;
+    } else if (kind === "redstone_block") {
+      const shown = emitTileCube(x, y, z, 1, 1, 1, () => ({ tile: TILE.REDSTONE_BLOCK, rot: 0 }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "note_block") {
+      const shown = emitTileCube(x, y, z, 1, 1, 1, () => ({ tile: TILE.NOTE_BLOCK, rot: 0 }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "target") {
+      const shown = emitTileCube(x, y, z, 1, 1, 1, () => ({ tile: TILE.TARGET, rot: 0 }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "barrel") {
+      const fc = props.facing || "up";
+      const bk = OPP_DIR[fc] || "down";
+      const shown = emitTileCube(x, y, z, 1, 1, 1, (f, fn) => ({
+        tile: (fn === fc || fn === bk) ? TILE.BARREL_TOP : TILE.BARREL_SIDE, rot: 0,
+      }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "redstone_lamp") {
+      const lit = props.lit === "true";
+      const shown = emitTileCube(x, y, z, 1, 1, 1, () => ({ tile: lit ? TILE.LAMP_ON : TILE.LAMP_OFF, rot: 0 }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "crafter") {
+      const fc = (props.orientation || "north_up").split("_")[0];
+      const shown = emitTileCube(x, y, z, 1, 1, 1, (f, fn) => {
+        if (fn === fc) return { tile: TILE.CRAFTER_FRONT, rot: 0 };
+        if (fn === "up") return { tile: TILE.CRAFTER_TOP, rot: 0 };
+        return { tile: TILE.MACHINE_SIDE, rot: 0 };
+      });
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "copper_bulb") {
+      const lit = props.lit === "true";
+      const tint = short.includes("oxidized") ? [0.42, 0.72, 0.56] : short.includes("weathered") ? [0.55, 0.76, 0.52] : [1, 1, 1];
+      const shown = emitTileCube(x, y, z, tint[0], tint[1], tint[2], () => ({ tile: lit ? TILE.COPPER_BULB_ON : TILE.COPPER_BULB_OFF, rot: 0 }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "shulker_box") {
+      const shown = emitTileCube(x, y, z, lr, lg, lb, (f, fn) => ({
+        tile: (fn === "up" || fn === "down") ? TILE.SHULKER_TOP : TILE.SHULKER_SIDE, rot: 0,
+      }));
+      if (!shown) { rendered--; culled++; }
+      continue;
+    } else if (kind === "hopper") {
+      const fc = props.facing || "down";
+      const o = TILE.HOPPER_OUTSIDE;
+      const ins = TILE.HOPPER_INSIDE;
+      // 4 outer rim walls forming a real hollow top basin (y = 0.625..1.0)
+      components.tileBox(x + 0, y + 0.625, z + 0, x + 1, y + 1, z + 0.125, o);
+      components.tileBox(x + 0, y + 0.625, z + 0.875, x + 1, y + 1, z + 1, o);
+      components.tileBox(x + 0, y + 0.625, z + 0.125, x + 0.125, y + 1, z + 0.875, o);
+      components.tileBox(x + 0.875, y + 0.625, z + 0.125, x + 1, y + 1, z + 0.875, o);
+      // Dark floor inside basin
+      components.tileBox(x + 0.125, y + 0.625, z + 0.125, x + 0.875, y + 0.70, z + 0.875, ins);
+      // Tapered lower bowl
+      components.tileBox(x + 0.25, y + 0.25, z + 0.25, x + 0.75, y + 0.625, z + 0.75, o);
+      // Directional output spout pointing straight into `props.facing`!
+      if (fc === "down") components.tileBox(x + 0.375, y + 0, z + 0.375, x + 0.625, y + 0.25, z + 0.625, o);
+      else if (fc === "north") components.tileBox(x + 0.375, y + 0.25, z + 0, x + 0.625, y + 0.5, z + 0.25, o);
+      else if (fc === "south") components.tileBox(x + 0.375, y + 0.25, z + 0.75, x + 0.625, y + 0.5, z + 1, o);
+      else if (fc === "west") components.tileBox(x + 0, y + 0.25, z + 0.375, x + 0.25, y + 0.5, z + 0.625, o);
+      else if (fc === "east") components.tileBox(x + 0.75, y + 0.25, z + 0.375, x + 1, y + 0.5, z + 0.625, o);
+    } else if (kind === "comparator") {
+      const fc = props.facing || "north";
+      const sub = props.mode === "subtract";
+      const on = props.powered === "true";
+      const plateTile = sub ? TILE.COMP_TOP_SUB : TILE.COMP_TOP;
+      const topUvs = tileQuadUVs(plateTile, DIODE_OUT_ROT[fc] ?? 0);
+      const sideUvs = tileQuadUVs(TILE.MACHINE_TOP, 0);
+      // Flat 2/16 base plate with directional arrow triangle pointing to output (opposite facing)
+      components.tileBox(x, y, z, x + 1, y + 0.125, z + 1, TILE.MACHINE_TOP, 1, 1, 1, 62);
+      components.quadUV([x, y + 0.125, z + 1], [x + 1, y + 0.125, z + 1], [x + 1, y + 0.125, z], [x, y + 0.125, z], 0, 1, 0, 1, 1, 1, topUvs);
+      // 2 rear input torches (local z=0.80) + 1 front output/subtract torch (local z=0.18)
+      const [rr, rg, rb] = on ? [0.92, 0.015, 0.008] : [0.24, 0.02, 0.015];
+      const [fr, fg, fb] = sub ? [0.98, 0.02, 0.008] : (on ? [0.80, 0.012, 0.006] : [0.22, 0.02, 0.015]);
+      const drawTorch = (lx, lz, h, tr, tg, tb) => {
+        diodeBox(solid, x, y, z, fc, lx - 0.055, 0.125, lz - 0.055, lx + 0.055, h - 0.09, lz + 0.055, 0.28, 0.16, 0.07);
+        const target = (tr > 0.5) ? emissive : solid;
+        diodeBox(target, x, y, z, fc, lx - 0.068, h - 0.09, lz - 0.068, lx + 0.068, h + 0.03, lz + 0.068, tr, tg, tb);
+      };
+      drawTorch(0.28, 0.78, 0.36, rr, rg, rb);
+      drawTorch(0.72, 0.78, 0.36, rr, rg, rb);
+      drawTorch(0.50, 0.18, sub ? 0.36 : 0.28, fr, fg, fb);
+      void sideUvs;
+    } else if (kind === "repeater") {
+      const fc = props.facing || "north";
+      const on = props.powered === "true";
+      const delay = Math.max(1, Math.min(4, Number(props.delay) || 1));
+      const topUvs = tileQuadUVs(TILE.REP_TOP, DIODE_OUT_ROT[fc] ?? 0);
+      components.tileBox(x, y, z, x + 1, y + 0.125, z + 1, TILE.MACHINE_TOP, 1, 1, 1, 62);
+      components.quadUV([x, y + 0.125, z + 1], [x + 1, y + 0.125, z + 1], [x + 1, y + 0.125, z], [x, y + 0.125, z], 0, 1, 0, 1, 1, 1, topUvs);
+      const [tr, tg, tb] = on ? [0.96, 0.018, 0.008] : [0.24, 0.02, 0.015];
+      const target = on ? emissive : solid;
+      // Front fixed torch (local z=0.18), rear sliding torch based on delay 1..4
+      const rz = 0.36 + (delay - 1) * 0.16;
+      diodeBox(solid, x, y, z, fc, 0.445, 0.125, 0.125, 0.555, 0.34, 0.235, 0.28, 0.16, 0.07);
+      diodeBox(target, x, y, z, fc, 0.432, 0.34, 0.112, 0.568, 0.46, 0.248, tr, tg, tb);
+      diodeBox(solid, x, y, z, fc, 0.445, 0.125, rz - 0.055, 0.555, 0.34, rz + 0.055, 0.28, 0.16, 0.07);
+      diodeBox(target, x, y, z, fc, 0.432, 0.34, rz - 0.068, 0.568, 0.46, rz + 0.068, tr, tg, tb);
+    } else if (kind === "redstone_wire") {
+      const pwr = Math.max(0, Math.min(15, Number(props.power) || 0));
+      const t = pwr / 15;
+      // Linear crimson values tuned for ACESFilmic tone mapping (keeps dust ruby-red, not orange!)
+      const wr = 0.08 + 0.84 * (t * t);
+      const wg = 0.002 + 0.010 * t * t;
+      const wb = 0.002 + 0.004 * t;
+      const target = pwr > 0 ? emissive : solid;
+      const cn = props.north === "side" || props.north === "up";
+      const cs = props.south === "side" || props.south === "up";
+      const ce = props.east === "side" || props.east === "up";
+      const cw = props.west === "side" || props.west === "up";
+      const anySide = cn || cs || ce || cw;
+      // Center dust pad
+      addOffsetBox(target, x, y, z, 0.34, 0, 0.34, 0.66, 0.05, 0.66, wr, wg, wb);
+      if (cn || !anySide) addOffsetBox(target, x, y, z, 0.38, 0, 0, 0.62, 0.045, 0.38, wr, wg, wb);
+      if (cs || !anySide) addOffsetBox(target, x, y, z, 0.38, 0, 0.62, 0.62, 0.045, 1, wr, wg, wb);
+      if (ce || !anySide) addOffsetBox(target, x, y, z, 0.62, 0, 0.38, 1, 0.045, 0.62, wr, wg, wb);
+      if (cw || !anySide) addOffsetBox(target, x, y, z, 0, 0, 0.38, 0.38, 0.045, 0.62, wr, wg, wb);
+      // Upward climbing strips
+      if (props.north === "up") addOffsetBox(target, x, y, z, 0.38, 0, 0.0, 0.62, 1, 0.045, wr, wg, wb);
+      if (props.south === "up") addOffsetBox(target, x, y, z, 0.38, 0, 0.955, 0.62, 1, 1, wr, wg, wb);
+      if (props.east === "up")  addOffsetBox(target, x, y, z, 0.955, 0, 0.38, 1, 1, 0.62, wr, wg, wb);
+      if (props.west === "up")  addOffsetBox(target, x, y, z, 0.0, 0, 0.38, 0.045, 1, 0.62, wr, wg, wb);
+    } else if (kind === "redstone_torch") {
+      const lit = props.lit !== "false";
+      const [fr, fg, fb] = lit ? [0.96, 0.015, 0.008] : [0.24, 0.02, 0.015];
+      const tgt = lit ? emissive : solid;
+      if (!short.includes("wall")) {
+        addOffsetBox(solid, x, y, z, 0.4375, 0, 0.4375, 0.5625, 0.50, 0.5625, 0.28, 0.16, 0.07);
+        addOffsetBox(tgt, x, y, z, 0.42, 0.50, 0.42, 0.58, 0.66, 0.58, fr, fg, fb);
+      } else {
+        const fc = props.facing || "north";
+        const cx = fc === "east" ? 0.22 : fc === "west" ? 0.78 : 0.5;
+        const cz = fc === "south" ? 0.22 : fc === "north" ? 0.78 : 0.5;
+        addOffsetBox(solid, x, y, z, cx - 0.0625, 0.22, cz - 0.0625, cx + 0.0625, 0.70, cz + 0.0625, 0.28, 0.16, 0.07);
+        addOffsetBox(tgt, x, y, z, cx - 0.08, 0.70, cz - 0.08, cx + 0.08, 0.86, cz + 0.08, fr, fg, fb);
+      }
+    } else if (kind === "lever") {
+      const on = props.powered === "true";
+      addOffsetBox(solid, x, y, z, 0.30, 0, 0.30, 0.70, 0.18, 0.70, 0.22, 0.22, 0.24);
+      addOffsetBox(solid, x, y, z, 0.44, 0.18, on ? 0.56 : 0.32, 0.56, 0.62, on ? 0.68 : 0.44, 0.28, 0.16, 0.07);
+    } else if (kind === "stairs") {
       const f = props.facing || "north";
       const top = props.half === "top";
       // Full slab half
@@ -539,6 +841,7 @@ export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMa
 
   return {
     solid: solid.finish(),
+    components: components.finish(),
     emissive: emissive.finish(),
     translucent: translucent.finish(),
     leaves: leaves.finish(),

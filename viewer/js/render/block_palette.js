@@ -153,6 +153,30 @@ const EXACT = {
   wall_torch: [255, 206, 86],
   soul_torch: [96, 228, 240],
   soul_wall_torch: [96, 228, 240],
+  // Redstone & storage components
+  redstone_block: [188, 28, 20],
+  redstone_wire: [180, 20, 14],
+  redstone_torch: [255, 58, 36],
+  redstone_wall_torch: [255, 58, 36],
+  redstone_lamp: [110, 66, 36],
+  observer: [96, 96, 102],
+  dispenser: [128, 128, 132],
+  dropper: [134, 130, 124],
+  piston: [126, 122, 116],
+  sticky_piston: [116, 152, 86],
+  comparator: [168, 166, 168],
+  repeater: [168, 166, 168],
+  note_block: [116, 76, 44],
+  target: [222, 198, 190],
+  crafter: [138, 112, 92],
+  lever: [124, 112, 98],
+  slime_block: [112, 192, 84],
+  honey_block: [240, 178, 52],
+  tnt: [204, 58, 42],
+  shulker_box: [148, 104, 156],
+  copper_bulb: [184, 108, 76],
+  waxed_oxidized_copper_bulb: [84, 162, 134],
+  oxidized_copper_bulb: [84, 162, 134],
   chest: [164, 116, 46],
   trapped_chest: [164, 112, 44],
   ender_chest: [40, 58, 60],
@@ -287,6 +311,25 @@ export function classifyBlock(state) {
   if (s.endsWith("_stairs")) return { kind: "stairs", opacity: 1.0, emissive };
   if (s.endsWith("_slab")) return { kind: "slab", opacity: 1.0, emissive };
   if (s.endsWith("_bed")) return { kind: "bed", opacity: 1.0, emissive };
+  if (s === "redstone_block") return { kind: "redstone_block", opacity: 1.0, emissive: false };
+  if (s === "observer") return { kind: "observer", opacity: 1.0, emissive: false };
+  if (s === "dispenser") return { kind: "dispenser", opacity: 1.0, emissive: false };
+  if (s === "dropper") return { kind: "dropper", opacity: 1.0, emissive: false };
+  if (s === "piston") return { kind: "piston", opacity: 1.0, emissive: false };
+  if (s === "sticky_piston") return { kind: "sticky_piston", opacity: 1.0, emissive: false };
+  if (s === "hopper") return { kind: "hopper", opacity: 1.0, emissive: false };
+  if (s === "comparator") return { kind: "comparator", opacity: 1.0, emissive: false };
+  if (s === "repeater") return { kind: "repeater", opacity: 1.0, emissive: false };
+  if (s === "redstone_wire") return { kind: "redstone_wire", opacity: 1.0, emissive: false };
+  if (s === "redstone_torch" || s === "redstone_wall_torch") return { kind: "redstone_torch", opacity: 1.0, emissive: false };
+  if (s === "redstone_lamp") return { kind: "redstone_lamp", opacity: 1.0, emissive: false };
+  if (s === "note_block") return { kind: "note_block", opacity: 1.0, emissive: false };
+  if (s === "target") return { kind: "target", opacity: 1.0, emissive: false };
+  if (s === "barrel") return { kind: "barrel", opacity: 1.0, emissive: false };
+  if (s === "crafter") return { kind: "crafter", opacity: 1.0, emissive: false };
+  if (s.endsWith("copper_bulb")) return { kind: "copper_bulb", opacity: 1.0, emissive: false };
+  if (s === "shulker_box" || s.endsWith("_shulker_box")) return { kind: "shulker_box", opacity: 1.0, emissive: false };
+  if (s === "lever") return { kind: "lever", opacity: 1.0, emissive: false };
   if (s === "chest" || s === "trapped_chest" || s === "ender_chest") return { kind: "chest", opacity: 1.0, emissive };
   if (s === "torch" || s === "wall_torch" || s === "soul_torch" || s === "soul_wall_torch") return { kind: "torch", opacity: 1.0, emissive: true };
   if (s === "lantern" || s === "soul_lantern") return { kind: "lantern", opacity: 1.0, emissive: true };
@@ -317,7 +360,10 @@ export function classifyBlock(state) {
 
 export function isOpaqueFullCube(state) {
   const { kind } = classifyBlock(state);
-  return kind === "cube" || kind === "machine";
+  return kind === "cube" || kind === "machine" || kind === "redstone_block" || kind === "observer"
+    || kind === "dispenser" || kind === "dropper" || kind === "note_block" || kind === "target"
+    || kind === "barrel" || kind === "redstone_lamp" || kind === "crafter" || kind === "copper_bulb"
+    || kind === "shulker_box" || kind === "piston" || kind === "sticky_piston";
 }
 
 export const COMMON_BLOCKS = [
@@ -338,9 +384,16 @@ export const COMMON_BLOCKS = [
   "minecraft:white_concrete", "minecraft:light_gray_concrete", "minecraft:gray_concrete", "minecraft:black_concrete",
   "minecraft:red_concrete", "minecraft:orange_concrete", "minecraft:yellow_concrete", "minecraft:lime_concrete",
   "minecraft:green_concrete", "minecraft:cyan_concrete", "minecraft:light_blue_concrete", "minecraft:blue_concrete",
-  "minecraft:glass", "minecraft:white_stained_glass", "minecraft:light_gray_stained_glass",
+  "minecraft:purple_concrete", "minecraft:magenta_concrete", "minecraft:pink_concrete",
+  "minecraft:glass", "minecraft:tinted_glass", "minecraft:white_stained_glass", "minecraft:light_gray_stained_glass",
   "minecraft:gray_stained_glass", "minecraft:black_stained_glass", "minecraft:cyan_stained_glass",
   "minecraft:blue_stained_glass", "minecraft:light_blue_stained_glass",
+  "minecraft:hopper", "minecraft:dropper", "minecraft:dispenser", "minecraft:observer",
+  "minecraft:comparator", "minecraft:repeater", "minecraft:piston", "minecraft:sticky_piston",
+  "minecraft:redstone_block", "minecraft:redstone_wire", "minecraft:redstone_torch", "minecraft:redstone_lamp",
+  "minecraft:note_block", "minecraft:target", "minecraft:barrel", "minecraft:crafter",
+  "minecraft:white_shulker_box", "minecraft:cyan_shulker_box", "minecraft:orange_shulker_box",
+  "minecraft:light_blue_shulker_box", "minecraft:purple_shulker_box", "minecraft:oak_wall_sign",
   "minecraft:sea_lantern", "minecraft:glowstone", "minecraft:shroomlight", "minecraft:torch", "minecraft:lantern",
   "minecraft:stone_stairs", "minecraft:cobblestone_stairs", "minecraft:stone_brick_stairs",
   "minecraft:deepslate_brick_stairs", "minecraft:polished_andesite_stairs", "minecraft:polished_deepslate_stairs",
