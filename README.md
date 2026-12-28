@@ -4,10 +4,17 @@ Version-controlled source repository for procedural HDA generators (`.vgs` Graph
 
 > **Live viewer:** Enable GitHub Pages (deployed automatically by `.github/workflows/pages.yml` to `https://germancgartist.github.io/Vitruvius-Assets/`).
 
+## Highway design
+
+[Interchange design notes and release checklist](assets/highways/README.md) · [Roadway and bridge kit](assets/highways/Inntal/highway/) · 3 full builds, 22 reusable sections and 7 highway HDAs.
+
 ## Asset catalog
 
 | Asset | Category | Engine | Source | Description |
 |---|---|---|---|---|
+| **Dreieck Inntal** | Infrastructure | Python | [Inntal.vgs](assets/highways/Inntal/highway/Inntal.vgs) | Three-arm interchange with a loop and twin decks. |
+| **Kreuz München-Ost** | Infrastructure | Python | [MuenchenOst.vgs](assets/highways/MuenchenOst/highway/MuenchenOst.vgs) | Compact cloverleaf with collectors and four direct ramps. |
+| **Dallas High Five** | Infrastructure | Python | [HighFive.vgs](assets/highways/HighFive/highway/HighFive.vgs) | Five road elevations with eight directional connectors. |
 | **Dam Generator** | Infrastructure | Native | [`dam_generator_hda.vgs`](assets/dam_generator/dam_generator_hda.vgs) | 6-mode stepped embankment & bridge abutment generator with Enderman-safe backing, corner bevels, cutouts, and group-tagged weathering (24 HDA parameters). |
 | **Brutalist Bot Base** | Bot Bases | Native | [`brutalist_bot_base_hda.vgs`](assets/brutalist_bot_base/brutalist_bot_base_hda.vgs) | Mirror-symmetric 31Ã—31 diagrid bot base on stilts with chamfered columns, double-chest dump stories, bed stories, crown canopy, and swappable stair/joint blocks (10 HDA parameters). |
 | **Manhattan Bot Base (Stilts)** | Bot Bases | Native | [`manhattan_bot_base_stilts.vgs`](assets/manhattan_bot_base_stilts/manhattan_bot_base_stilts.vgs) | Pure native-node 32Ã—32 Manhattan bot base on adjustable stilts with switchback stairs, ops hub, beds, and bulk storage. |
