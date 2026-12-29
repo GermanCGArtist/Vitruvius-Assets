@@ -1,5 +1,13 @@
 import { blockColorHex, COMMON_BLOCKS } from "./render/block_palette.js";
 import { VoxelViewport } from "./render/viewport.js";
+import { evaluateParamCondition } from "./engine/graph_script.js";
+
+const DYE_COLORS = [
+  ["White", "#f9fffe"], ["Orange", "#f9801d"], ["Magenta", "#c74ebd"], ["Light Blue", "#3ab3da"],
+  ["Yellow", "#fed83d"], ["Lime", "#80c71f"], ["Pink", "#f38baa"], ["Gray", "#474f52"],
+  ["Light Gray", "#9d9d97"], ["Cyan", "#169c9c"], ["Purple", "#8932b8"], ["Blue", "#3c44aa"],
+  ["Brown", "#835432"], ["Green", "#5e7c16"], ["Red", "#b02e26"], ["Black", "#1d1d21"],
+];
 
 const ASSETS_BASE = "../assets/";
 
@@ -145,9 +153,14 @@ worker.onmessage = (e) => {
     for (const p of state.params) {
       const k = paramKey(p);
       const dv = typeof p.defaultValue === "object" ? { ...p.defaultValue } : p.defaultValue;
-      state.values[k] = state.initOverrides && Object.prototype.hasOwnProperty.call(state.initOverrides, p.name)
-        ? state.initOverrides[p.name]
-        : dv;
+      if (state.initOverrides && Object.prototype.hasOwnProperty.call(state.initOverrides, p.name)) {
+        const raw = state.initOverrides[p.name];
+        if (p.type === "BOOL") state.values[k] = raw === true || raw === 1 || raw === "1" || raw === "true";
+        else if (p.type === "CHOICE") state.values[k] = Math.max(0, Math.min(Math.max(0, (p.choices?.length || 1) - 1), Math.round(Number(raw) || 0)));
+        else state.values[k] = raw;
+      } else {
+        state.values[k] = dv;
+      }
     }
     state.initOverrides = null;
     renderCatalog();
@@ -311,6 +324,40 @@ function applySource(assetMeta, text, ext, initialOverrides = null) {
   worker.postMessage({ type: "load", reqId, name: assetMeta.name, text, sourceKind: state.sourceKind });
 }
 
+function buildConditionValues() {
+  const map = {};
+  for (const p of state.params) {
+    const v = state.values[paramKey(p)];
+    if (p.id) map[p.id] = v;
+    if (p.name && !(p.name in map)) map[p.name] = v;
+  }
+  return map;
+}
+
+function applyParamConditions() {
+  const condVals = buildConditionValues();
+  for (const det of paramPanelEl.querySelectorAll(".param-folder")) {
+    let visibleCount = 0;
+    for (const row of det.querySelectorAll(".param-row")) {
+      const p = state.params.find((x) => paramKey(x) === row.dataset.key);
+      if (!p) continue;
+      const visible = !p.visibleWhen || evaluateParamCondition(p.visibleWhen, condVals);
+      const enabled = !p.readOnly && (!p.enabledWhen || evaluateParamCondition(p.enabledWhen, condVals));
+      row.hidden = !visible;
+      row.classList.toggle("is-disabled", !enabled);
+      for (const ctrl of row.querySelectorAll("input, select, button")) {
+        ctrl.disabled = !enabled;
+      }
+      if (visible) visibleCount++;
+    }
+    const sum = det.querySelector("summary");
+    if (sum && det.dataset.folderName) {
+      sum.textContent = `${det.dataset.folderName} (${visibleCount})`;
+    }
+    det.hidden = visibleCount === 0;
+  }
+}
+
 function renderParams() {
   paramCountEl.textContent = String(state.params.length);
   paramPanelEl.innerHTML = "";
@@ -330,6 +377,7 @@ function renderParams() {
   for (const [folderName, list] of folders) {
     const det = document.createElement("details");
     det.className = "param-folder";
+    det.dataset.folderName = folderName;
     det.open = folderIdx < 4 || list.length <= 12;
     folderIdx++;
     const sum = document.createElement("summary");
@@ -345,101 +393,209 @@ function renderParams() {
       row.className = "param-row" + (sameValue(val, p.defaultValue) ? "" : " modified");
       row.dataset.key = k;
 
-      const head = document.createElement("div");
-      head.className = "param-head";
-      const lbl = document.createElement("span");
-      lbl.className = "param-label";
-      lbl.textContent = p.label;
-      head.appendChild(lbl);
-      if (p.unit) {
-        const u = document.createElement("span");
-        u.className = "param-unit";
-        u.textContent = p.unit;
-        head.appendChild(u);
-      }
-      row.appendChild(head);
-
+      const isBoolRow = p.type === "BOOL";
       const onChange = (newVal) => {
         state.values[k] = newVal;
         row.classList.toggle("modified", !sameValue(newVal, p.defaultValue));
+        applyParamConditions();
         updateUrlHash();
         scheduleEval();
       };
 
-      if (p.type === "INT" || p.type === "FLOAT") {
-        const [lo, hi] = guessRange(p);
-        const step = p.type === "INT" ? Math.max(1, Math.round(p.step || 1)) : (p.step || 0.05);
-        const wrap = document.createElement("div");
-        wrap.className = "num-controls";
-        const slider = document.createElement("input");
-        slider.type = "range";
-        slider.min = String(lo);
-        slider.max = String(hi);
-        slider.step = String(step);
-        slider.value = String(val);
-        slider.disabled = p.readOnly;
-        const num = document.createElement("input");
-        num.type = "number";
-        num.className = "field-input";
-        if (p.min != null) num.min = String(p.min);
-        if (p.max != null) num.max = String(p.max);
-        num.step = String(step);
-        num.value = String(val);
-        num.disabled = p.readOnly;
-        slider.addEventListener("input", () => {
-          const v = p.type === "INT" ? Math.round(Number(slider.value)) : Number(slider.value);
-          num.value = String(v);
-          const heavyPy = state.hasPython && (state.lastStats?.evalMs || 0) > 250;
-          if (heavyPy) {
-            state.values[k] = v;
-            row.classList.toggle("modified", !sameValue(v, p.defaultValue));
-          } else {
-            onChange(v);
-          }
-        });
-        slider.addEventListener("change", () => {
-          const v = p.type === "INT" ? Math.round(Number(slider.value)) : Number(slider.value);
-          if (state.hasPython && (state.lastStats?.evalMs || 0) > 250) {
-            onChange(v);
-          }
-        });
-        num.addEventListener("change", () => {
-          let v = Number(num.value);
-          if (!Number.isFinite(v)) v = Number(p.defaultValue) || 0;
-          if (p.min != null) v = Math.max(p.min, v);
-          if (p.max != null) v = Math.min(p.max, v);
-          if (p.type === "INT") v = Math.round(v);
-          num.value = String(v);
-          slider.value = String(Math.max(lo, Math.min(hi, v)));
-          onChange(v);
-        });
-        wrap.append(slider, num);
-        row.appendChild(wrap);
-      } else if (p.type === "BOOL") {
+      if (isBoolRow) {
         const wrap = document.createElement("label");
         wrap.className = "toggle-row";
-        wrap.textContent = val ? "Enabled" : "Disabled";
+        const meta = document.createElement("span");
+        meta.className = "toggle-meta";
+        const lbl = document.createElement("span");
+        lbl.className = "param-label";
+        lbl.textContent = p.label;
+        meta.appendChild(lbl);
+        if (p.unit) {
+          const u = document.createElement("span");
+          u.className = "param-unit";
+          u.textContent = p.unit;
+          meta.appendChild(u);
+        }
+        const sw = document.createElement("span");
+        sw.className = "toggle-switch";
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.checked = Boolean(val);
-        cb.addEventListener("change", () => {
-          wrap.firstChild.textContent = cb.checked ? "Enabled" : "Disabled";
-          onChange(cb.checked);
-        });
-        wrap.appendChild(cb);
+        cb.disabled = p.readOnly;
+        const track = document.createElement("span");
+        track.className = "toggle-track";
+        cb.addEventListener("change", () => onChange(cb.checked));
+        sw.append(cb, track);
+        wrap.append(meta, sw);
         row.appendChild(wrap);
+      } else {
+        const head = document.createElement("div");
+        head.className = "param-head";
+        const lbl = document.createElement("span");
+        lbl.className = "param-label";
+        lbl.textContent = p.label;
+        head.appendChild(lbl);
+        if (p.unit) {
+          const u = document.createElement("span");
+          u.className = "param-unit";
+          u.textContent = p.unit;
+          head.appendChild(u);
+        }
+        row.appendChild(head);
+      }
+
+      if (p.type === "INT" || p.type === "FLOAT") {
+        const isSeed = p.widget === "SEED" || (p.type === "INT" && p.widget !== "SLIDER" && p.widget !== "COLOR" && p.name.toLowerCase().includes("seed"));
+        const isColor = p.widget === "COLOR";
+        if (isColor) {
+          const wrap = document.createElement("div");
+          wrap.className = "block-picker";
+          const curIdx = Math.max(0, Math.min(DYE_COLORS.length - 1, Math.round(Number(val) || 0)));
+          const sw = document.createElement("span");
+          sw.className = "swatch";
+          sw.style.background = DYE_COLORS[curIdx][1];
+          const sel = document.createElement("select");
+          sel.className = "field-input";
+          sel.disabled = p.readOnly;
+          DYE_COLORS.forEach(([name], idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            opt.textContent = name;
+            if (idx === curIdx) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.addEventListener("change", () => {
+            const idx = Number(sel.value);
+            sw.style.background = DYE_COLORS[idx][1];
+            onChange(idx);
+          });
+          wrap.append(sw, sel);
+          row.appendChild(wrap);
+        } else if (isSeed) {
+          const wrap = document.createElement("div");
+          wrap.className = "seed-controls";
+          const num = document.createElement("input");
+          num.type = "number";
+          num.className = "field-input";
+          if (p.min != null) num.min = String(p.min);
+          if (p.max != null) num.max = String(p.max);
+          num.step = "1";
+          num.value = String(val);
+          num.disabled = p.readOnly;
+          const roll = document.createElement("button");
+          roll.type = "button";
+          roll.className = "btn sm";
+          roll.textContent = "Roll";
+          roll.title = "Pick a random seed";
+          roll.disabled = p.readOnly;
+          num.addEventListener("change", () => {
+            let v = Number(num.value);
+            if (!Number.isFinite(v)) v = Number(p.defaultValue) || 0;
+            if (p.min != null) v = Math.max(p.min, v);
+            if (p.max != null) v = Math.min(p.max, v);
+            v = Math.round(v);
+            num.value = String(v);
+            onChange(v);
+          });
+          roll.addEventListener("click", () => {
+            const lo = p.min != null ? Math.ceil(p.min) : 0;
+            const hi = p.max != null ? Math.floor(p.max) : 99999;
+            const v = lo + Math.floor(Math.random() * Math.max(1, hi - lo + 1));
+            num.value = String(v);
+            onChange(v);
+          });
+          wrap.append(num, roll);
+          row.appendChild(wrap);
+        } else {
+          const [lo, hi] = guessRange(p);
+          const step = p.type === "INT" ? Math.max(1, Math.round(p.step || 1)) : (p.step || 0.05);
+          const wrap = document.createElement("div");
+          wrap.className = "num-controls";
+          const slider = document.createElement("input");
+          slider.type = "range";
+          slider.min = String(lo);
+          slider.max = String(hi);
+          slider.step = String(step);
+          slider.value = String(val);
+          slider.disabled = p.readOnly;
+          const num = document.createElement("input");
+          num.type = "number";
+          num.className = "field-input";
+          if (p.min != null) num.min = String(p.min);
+          if (p.max != null) num.max = String(p.max);
+          num.step = String(step);
+          num.value = String(val);
+          num.disabled = p.readOnly;
+          slider.addEventListener("input", () => {
+            const v = p.type === "INT" ? Math.round(Number(slider.value)) : Number(slider.value);
+            num.value = String(v);
+            const heavyPy = state.hasPython && (state.lastStats?.evalMs || 0) > 250;
+            if (heavyPy) {
+              state.values[k] = v;
+              row.classList.toggle("modified", !sameValue(v, p.defaultValue));
+              applyParamConditions();
+            } else {
+              onChange(v);
+            }
+          });
+          slider.addEventListener("change", () => {
+            const v = p.type === "INT" ? Math.round(Number(slider.value)) : Number(slider.value);
+            if (state.hasPython && (state.lastStats?.evalMs || 0) > 250) {
+              onChange(v);
+            }
+          });
+          num.addEventListener("change", () => {
+            let v = Number(num.value);
+            if (!Number.isFinite(v)) v = Number(p.defaultValue) || 0;
+            if (p.min != null) v = Math.max(p.min, v);
+            if (p.max != null) v = Math.min(p.max, v);
+            if (p.type === "INT") v = Math.round(v);
+            num.value = String(v);
+            slider.value = String(Math.max(lo, Math.min(hi, v)));
+            onChange(v);
+          });
+          wrap.append(slider, num);
+          row.appendChild(wrap);
+        }
       } else if (p.type === "CHOICE") {
-        const sel = document.createElement("select");
-        sel.className = "field-input";
-        p.choices.forEach((c, idx) => {
-          const opt = document.createElement("option");
-          opt.value = String(idx);
-          opt.textContent = c;
-          if (idx === Number(val)) opt.selected = true;
-          sel.appendChild(opt);
-        });
-        sel.addEventListener("change", () => onChange(Number(sel.value)));
-        row.appendChild(sel);
+        const curIdx = Math.max(0, Math.min(Math.max(0, p.choices.length - 1), Number(val) || 0));
+        const totalChars = p.choices.reduce((acc, c) => acc + c.length, 0);
+        if (p.choices.length >= 2 && p.choices.length <= 4 && totalChars <= 30) {
+          const seg = document.createElement("div");
+          seg.className = "segmented";
+          seg.setAttribute("role", "radiogroup");
+          p.choices.forEach((c, idx) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "seg-btn" + (idx === curIdx ? " active" : "");
+            b.textContent = c;
+            b.setAttribute("aria-pressed", String(idx === curIdx));
+            b.disabled = p.readOnly;
+            b.addEventListener("click", () => {
+              seg.querySelectorAll(".seg-btn").forEach((x, xi) => {
+                x.classList.toggle("active", xi === idx);
+                x.setAttribute("aria-pressed", String(xi === idx));
+              });
+              onChange(idx);
+            });
+            seg.appendChild(b);
+          });
+          row.appendChild(seg);
+        } else {
+          const sel = document.createElement("select");
+          sel.className = "field-input";
+          sel.disabled = p.readOnly;
+          p.choices.forEach((c, idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            opt.textContent = c;
+            if (idx === curIdx) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.addEventListener("change", () => onChange(Number(sel.value)));
+          row.appendChild(sel);
+        }
       } else if (p.type === "BLOCK") {
         const wrap = document.createElement("div");
         wrap.className = "block-picker";
@@ -451,7 +607,8 @@ function renderParams() {
         inp.className = "field-input";
         inp.setAttribute("list", "mc-blocks");
         inp.value = String(val ?? "");
-        inp.placeholder = "(default / none)";
+        inp.placeholder = p.placeholder || "(default / none)";
+        inp.disabled = p.readOnly;
         inp.addEventListener("change", () => {
           const v = inp.value.trim();
           sw.style.background = v ? blockColorHex(v) : "transparent";
@@ -469,6 +626,7 @@ function renderParams() {
           inp.step = String(p.step || 1);
           inp.value = String(val?.[axis] ?? 0);
           inp.title = axis.toUpperCase();
+          inp.disabled = p.readOnly;
           inp.addEventListener("change", () => {
             const next = { ...(state.values[k] || { x: 0, y: 0, z: 0 }), [axis]: Number(inp.value) || 0 };
             onChange(next);
@@ -490,6 +648,7 @@ function renderParams() {
     det.appendChild(body);
     paramPanelEl.appendChild(det);
   }
+  applyParamConditions();
 }
 
 function scheduleEval() {
@@ -547,7 +706,8 @@ function patchSourceWithValues() {
       if (p.kind === "node") {
         const nameMatch = line.includes(`name="${p.name}"`) || line.includes(`name=${p.name}`);
         if (nameMatch && !/^\s/.test(line)) {
-          if (p.type === "INT" || p.type === "FLOAT") lines[i] = line.replace(/\bvalue=[^\s]+/, `value=${v}`);
+          if (p.type === "BOOL") lines[i] = line.replace(/\bvalue=[^\s]+/, `value=${v ? 1 : 0}`);
+          else if (p.type === "CHOICE" || p.type === "INT" || p.type === "FLOAT") lines[i] = line.replace(/\bvalue=[^\s]+/, `value=${v}`);
           else if (p.type === "BLOCK") lines[i] = line.replace(/\bblock="[^"]*"|\bblock=[^\s]+/, `block="${v}"`);
           else if (p.type === "VECTOR" && v && typeof v === "object") lines[i] = line.replace(/\bvector=\[[^\]]*\]/, `vector=[${v.x},${v.y},${v.z}]`);
         }

@@ -107,9 +107,14 @@ self.onmessage = async (e) => {
     } else if (msg.type === "eval") {
       if (!current) return;
       const t0 = performance.now();
+      const rawOverrides = msg.overrides || {};
+      const evalOverrides = {};
+      for (const [k, v] of Object.entries(rawOverrides)) {
+        evalOverrides[k] = typeof v === "boolean" && !k.includes("::py::") ? (v ? 1 : 0) : v;
+      }
       const res = await evaluateGraph(current.graph, {
         displayId: current.displayId,
-        overrides: msg.overrides || {},
+        overrides: evalOverrides,
         pythonRunner: current.hasPython ? pythonRunner : null,
       });
       if (current.hasPython) releasePythonHandles();

@@ -230,18 +230,48 @@ const ENUM_FIELDS = new Set(["math", "vectorMath", "vectorMeasure", "clipMode", 
 const VEC_FIELDS = new Set(["vector", "otherVector", "thirdVector", "pivot"]);
 const INT_FIELDS = new Set(["axis", "turns", "turnsX", "turnsZ", "count", "seed", "thickness", "param1", "param2", "switchInputs", "mergeInputs", "stairSteps", "stairWidth", "stairLandingStart", "stairLandingEnd", "octaves"]);
 
+function defaultParamUi() {
+  return {
+    min: null,
+    max: null,
+    step: 0,
+    folder: "",
+    tooltip: "",
+    unit: "",
+    readOnly: false,
+    widget: "AUTO",
+    choices: [],
+    visibleWhen: "",
+    enabledWhen: "",
+    placeholder: "",
+  };
+}
+
+function normalizeChoices(val) {
+  if (Array.isArray(val)) return val.map((x) => String(x)).filter((x) => x.length > 0);
+  if (typeof val === "string" && val.trim()) {
+    return val.split(",").map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 function setFieldValue(node, key, val) {
   if (key.startsWith("paramUi.")) {
-    if (!node.paramUi) node.paramUi = { min: null, max: null, step: 0, folder: "", tooltip: "", unit: "", readOnly: false };
+    if (!node.paramUi) node.paramUi = defaultParamUi();
     const inner = key.slice(8);
     if (inner === "min" || inner === "max") node.paramUi[inner] = val == null ? null : +val;
     else if (inner === "step") node.paramUi.step = Math.max(0, +val || 0);
     else if (inner === "readOnly") node.paramUi.readOnly = Boolean(val);
+    else if (inner === "widget") node.paramUi.widget = val == null ? "AUTO" : String(val).trim().toUpperCase();
+    else if (inner === "choices") node.paramUi.choices = normalizeChoices(val);
     else node.paramUi[inner] = val == null ? "" : String(val);
     return;
   }
   if (key === "paramUi" && val && typeof val === "object") {
-    node.paramUi = { min: null, max: null, step: 0, folder: "", tooltip: "", unit: "", readOnly: false, ...val };
+    const next = { ...defaultParamUi(), ...val };
+    next.widget = next.widget == null ? "AUTO" : String(next.widget).trim().toUpperCase();
+    next.choices = normalizeChoices(next.choices);
+    node.paramUi = next;
     return;
   }
   if (key.includes(".")) return; // ignore handle/spline/guide/check sub-settings gracefully
@@ -536,6 +566,82 @@ export function graphHasPython(graph) {
   return false;
 }
 
+// Port of Vitruvius ParamUiSpec.evaluateCondition for visibleWhen / enabledWhen expressions.
+export function evaluateParamCondition(expr, values) {
+  if (!expr || !String(expr).trim()) return true;
+  if (!values || Object.keys(values).length === 0) return true;
+
+  const findKey = (target) => {
+    if (Object.prototype.hasOwnProperty.call(values, target)) return target;
+    const low = target.toLowerCase();
+    for (const k of Object.keys(values)) {
+      if (k.toLowerCase() === low) return k;
+    }
+    return null;
+  };
+
+  const toNum = (o) => {
+    if (typeof o === "number") return Number.isFinite(o) ? o : null;
+    if (typeof o === "boolean") return o ? 1 : 0;
+    if (typeof o === "string" && o.trim() !== "") {
+      const n = Number(o.trim());
+      return Number.isFinite(n) ? n : null;
+    }
+    return null;
+  };
+
+  const compare = (lhs, op, rhsRaw) => {
+    let rhs = rhsRaw;
+    if (rhs.toLowerCase() === "true") rhs = "1";
+    else if (rhs.toLowerCase() === "false") rhs = "0";
+    const ln = toNum(lhs);
+    const rn = toNum(rhs);
+    if (ln != null && rn != null) {
+      if (op === "=" || op === "==") return Math.abs(ln - rn) < 1e-9;
+      if (op === "!=") return Math.abs(ln - rn) >= 1e-9;
+      if (op === ">") return ln > rn;
+      if (op === "<") return ln < rn;
+      if (op === ">=") return ln >= rn;
+      if (op === "<=") return ln <= rn;
+      return true;
+    }
+    const ls = String(lhs ?? "").trim().toLowerCase();
+    const rs = rhs.toLowerCase();
+    if (op === "=" || op === "==") return ls === rs;
+    if (op === "!=") return ls !== rs;
+    return false;
+  };
+
+  const evalAtom = (raw) => {
+    const atom = raw.trim();
+    if (!atom) return true;
+    if (atom.startsWith("!")) return !evalAtom(atom.slice(1));
+    const ops = ["!=", ">=", "<=", "==", "=", ">", "<"];
+    for (const op of ops) {
+      const idx = atom.indexOf(op);
+      if (idx > 0) {
+        const key = findKey(atom.slice(0, idx).trim());
+        if (key == null) return true;
+        return compare(values[key], op, atom.slice(idx + op.length).trim());
+      }
+    }
+    const key = findKey(atom);
+    if (key == null) return true;
+    const val = values[key];
+    if (val == null) return false;
+    if (typeof val === "boolean") return val;
+    if (typeof val === "number") return Math.abs(val) > 1e-9;
+    if (typeof val === "string") return val.trim() !== "" && val.toLowerCase() !== "false" && val !== "0";
+    return true;
+  };
+
+  for (const orPart of String(expr).split("||")) {
+    const allTrue = orPart.split("&&").every((andPart) => evalAtom(andPart));
+    if (allTrue) return true;
+  }
+  return false;
+}
+
 // Discover all user-facing HDA parameters for the parameter inspector.
 export function extractExposedParams(graph) {
   const params = [];
@@ -545,49 +651,59 @@ export function extractExposedParams(graph) {
     for (const n of rootInputs) {
       const ui = n.paramUi || {};
       const folder = ui.folder || "Parameters";
+      const widget = String(ui.widget || "AUTO").trim().toUpperCase();
+      const choices = normalizeChoices(ui.choices);
+      const common = {
+        kind: "node",
+        id: n.id,
+        name: n.name,
+        label: n.name.replace(/_/g, " "),
+        folder,
+        tooltip: ui.tooltip || "",
+        unit: ui.unit || "",
+        readOnly: Boolean(ui.readOnly),
+        widget,
+        visibleWhen: ui.visibleWhen || "",
+        enabledWhen: ui.enabledWhen || "",
+        placeholder: ui.placeholder || "",
+      };
       if (n.op === "NUMBER_INPUT") {
-        params.push({
-          kind: "node",
-          id: n.id,
-          name: n.name,
-          label: n.name.replace(/_/g, " "),
-          type: n.integer ? "INT" : "FLOAT",
-          folder,
-          tooltip: ui.tooltip || "",
-          unit: ui.unit || "",
-          min: ui.min,
-          max: ui.max,
-          step: ui.step || (n.integer ? 1 : 0.1),
-          readOnly: Boolean(ui.readOnly),
-          defaultValue: n.integer ? Math.round(n.value) : n.value,
-        });
+        if (widget === "TOGGLE") {
+          params.push({
+            ...common,
+            type: "BOOL",
+            defaultValue: Boolean(n.value),
+          });
+        } else if (widget === "CHOICE" && choices.length > 0) {
+          params.push({
+            ...common,
+            type: "CHOICE",
+            choices,
+            defaultValue: Math.max(0, Math.min(choices.length - 1, Math.round(n.value))),
+          });
+        } else {
+          params.push({
+            ...common,
+            type: n.integer || widget === "SEED" || widget === "COLOR" ? "INT" : "FLOAT",
+            min: ui.min,
+            max: ui.max,
+            step: ui.step || (n.integer ? 1 : 0.1),
+            defaultValue: n.integer || widget === "SEED" || widget === "COLOR" ? Math.round(n.value) : n.value,
+          });
+        }
       } else if (n.op === "VECTOR_INPUT") {
         params.push({
-          kind: "node",
-          id: n.id,
-          name: n.name,
-          label: n.name.replace(/_/g, " "),
+          ...common,
           type: "VECTOR",
-          folder,
-          tooltip: ui.tooltip || "",
-          unit: ui.unit || "",
           min: ui.min,
           max: ui.max,
           step: ui.step || 1,
-          readOnly: Boolean(ui.readOnly),
           defaultValue: { ...n.vector },
         });
       } else if (n.op === "BLOCK_STATE_INPUT") {
         params.push({
-          kind: "node",
-          id: n.id,
-          name: n.name,
-          label: n.name.replace(/_/g, " "),
+          ...common,
           type: "BLOCK",
-          folder,
-          tooltip: ui.tooltip || "",
-          unit: ui.unit || "",
-          readOnly: Boolean(ui.readOnly),
           defaultValue: n.block || "minecraft:stone",
         });
       }

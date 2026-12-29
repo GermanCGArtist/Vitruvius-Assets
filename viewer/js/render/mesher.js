@@ -654,14 +654,119 @@ export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMa
     } else if (kind === "stairs") {
       const f = props.facing || "north";
       const top = props.half === "top";
-      // Full slab half
-      addOffsetBox(solid, x, y, z, 0, top ? 0.5 : 0, 0, 1, top ? 1 : 0.5, 1, lr, lg, lb);
-      // Tall back half on the `facing` side (exact Minecraft convention, NO negative scale!)
+      const sy0 = top ? 0.5 : 0, sy1 = top ? 1 : 0.5;
       const by0 = top ? 0 : 0.5, by1 = top ? 0.5 : 1;
-      if (f === "north") addOffsetBox(solid, x, y, z, 0, by0, 0, 1, by1, 0.5, lr, lg, lb);
-      else if (f === "south") addOffsetBox(solid, x, y, z, 0, by0, 0.5, 1, by1, 1, lr, lg, lb);
-      else if (f === "east") addOffsetBox(solid, x, y, z, 0.5, by0, 0, 1, by1, 1, lr, lg, lb);
-      else addOffsetBox(solid, x, y, z, 0, by0, 0, 0.5, by1, 1, lr, lg, lb); // west
+
+      // Exterior face culling mask against adjacent opaque blocks
+      let slabMask = 63;
+      if (isOpaque(x, y + 1, z) && top) slabMask &= ~1;
+      if (isOpaque(x, y - 1, z) && !top) slabMask &= ~2;
+      if (isOpaque(x + 1, y, z)) slabMask &= ~4;
+      if (isOpaque(x - 1, y, z)) slabMask &= ~8;
+      if (isOpaque(x, y, z + 1)) slabMask &= ~16;
+      if (isOpaque(x, y, z - 1)) slabMask &= ~32;
+
+      // Resolve stair corner shape (explicit property if present, else auto-detect from neighbors like MC)
+      const LEFT = { north: "west", west: "south", south: "east", east: "north" };
+      const RIGHT = { north: "east", east: "south", south: "west", west: "north" };
+      const OPP = { north: "south", south: "north", east: "west", west: "east" };
+      const DVEC = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
+      const stairAt = (dx, dz) => {
+        const s = at(x + dx, y, z + dz);
+        if (!s) return null;
+        const ninf = info[s];
+        if (!ninf || ninf.kind !== "stairs") return null;
+        return { facing: ninf.props.facing || "north", top: ninf.props.half === "top" };
+      };
+      const isDiffStair = (dx, dz) => {
+        const st = stairAt(dx, dz);
+        return !st || st.top !== top || st.facing !== f;
+      };
+
+      let shape = props.shape || "";
+      if (!shape) {
+        const [fdx, fdz] = DVEC[f] || [0, -1];
+        const back = stairAt(fdx, fdz);
+        if (back && back.top === top && back.facing !== f && back.facing !== OPP[f]) {
+          const [sdx, sdz] = DVEC[OPP[back.facing]];
+          if (isDiffStair(sdx, sdz)) shape = back.facing === LEFT[f] ? "outer_left" : "outer_right";
+        }
+        if (!shape) {
+          const [odx, odz] = DVEC[OPP[f]] || [0, 1];
+          const front = stairAt(odx, odz);
+          if (front && front.top === top && front.facing !== f && front.facing !== OPP[f]) {
+            const [sdx, sdz] = DVEC[front.facing];
+            if (isDiffStair(sdx, sdz)) shape = front.facing === LEFT[f] ? "inner_left" : "inner_right";
+          }
+        }
+        if (!shape) shape = "straight";
+      }
+
+      // Compute filled quadrants on the step half: [nw, ne, sw, se]
+      let nw = false, ne = false, sw = false, se = false;
+      const setQuad = (dirA, dirB) => {
+        if ((dirA === "north" || dirB === "north") && (dirA === "west" || dirB === "west")) nw = true;
+        if ((dirA === "north" || dirB === "north") && (dirA === "east" || dirB === "east")) ne = true;
+        if ((dirA === "south" || dirB === "south") && (dirA === "west" || dirB === "west")) sw = true;
+        if ((dirA === "south" || dirB === "south") && (dirA === "east" || dirB === "east")) se = true;
+      };
+      if (shape === "outer_left") {
+        setQuad(f, LEFT[f]);
+      } else if (shape === "outer_right") {
+        setQuad(f, RIGHT[f]);
+      } else if (shape === "inner_left") {
+        nw = ne = sw = se = true;
+        const oa = OPP[f], ob = RIGHT[f];
+        if ((oa === "north" || ob === "north") && (oa === "west" || ob === "west")) nw = false;
+        if ((oa === "north" || ob === "north") && (oa === "east" || ob === "east")) ne = false;
+        if ((oa === "south" || ob === "south") && (oa === "west" || ob === "west")) sw = false;
+        if ((oa === "south" || ob === "south") && (oa === "east" || ob === "east")) se = false;
+      } else if (shape === "inner_right") {
+        nw = ne = sw = se = true;
+        const oa = OPP[f], ob = LEFT[f];
+        if ((oa === "north" || ob === "north") && (oa === "west" || ob === "west")) nw = false;
+        if ((oa === "north" || ob === "north") && (oa === "east" || ob === "east")) ne = false;
+        if ((oa === "south" || ob === "south") && (oa === "west" || ob === "west")) sw = false;
+        if ((oa === "south" || ob === "south") && (oa === "east" || ob === "east")) se = false;
+      } else {
+        if (f === "north") { nw = true; ne = true; }
+        else if (f === "south") { sw = true; se = true; }
+        else if (f === "east") { ne = true; se = true; }
+        else { nw = true; sw = true; }
+      }
+
+      // Full slab half
+      addOffsetBox(solid, x, y, z, 0, sy0, 0, 1, sy1, 1, lr, lg, lb, slabMask);
+
+      // Step half: emit merged boxes with internal quadrant faces & touching slab face culled
+      const stepOuterY = top ? (isOpaque(x, y - 1, z) ? 0 : 2) : (isOpaque(x, y + 1, z) ? 0 : 1);
+      const qMask = (e, w, s, n) => {
+        let m = stepOuterY;
+        if (e) m |= 4;
+        if (w) m |= 8;
+        if (s) m |= 16;
+        if (n) m |= 32;
+        return m;
+      };
+      const extE = !isOpaque(x + 1, y, z);
+      const extW = !isOpaque(x - 1, y, z);
+      const extS = !isOpaque(x, y, z + 1);
+      const extN = !isOpaque(x, y, z - 1);
+
+      if (nw && ne && !sw && !se) {
+        addOffsetBox(solid, x, y, z, 0, by0, 0, 1, by1, 0.5, lr, lg, lb, qMask(extE, extW, true, extN));
+      } else if (sw && se && !nw && !ne) {
+        addOffsetBox(solid, x, y, z, 0, by0, 0.5, 1, by1, 1, lr, lg, lb, qMask(extE, extW, extS, true));
+      } else if (ne && se && !nw && !sw) {
+        addOffsetBox(solid, x, y, z, 0.5, by0, 0, 1, by1, 1, lr, lg, lb, qMask(extE, true, extS, extN));
+      } else if (nw && sw && !ne && !se) {
+        addOffsetBox(solid, x, y, z, 0, by0, 0, 0.5, by1, 1, lr, lg, lb, qMask(true, extW, extS, extN));
+      } else {
+        if (nw) addOffsetBox(solid, x, y, z, 0, by0, 0, 0.5, by1, 0.5, lr, lg, lb, qMask(!ne, extW, !sw, extN));
+        if (ne) addOffsetBox(solid, x, y, z, 0.5, by0, 0, 1, by1, 0.5, lr, lg, lb, qMask(extE, !nw, !se, extN));
+        if (sw) addOffsetBox(solid, x, y, z, 0, by0, 0.5, 0.5, by1, 1, lr, lg, lb, qMask(!se, extW, extS, !nw));
+        if (se) addOffsetBox(solid, x, y, z, 0.5, by0, 0.5, 1, by1, 1, lr, lg, lb, qMask(extE, !sw, extS, !ne));
+      }
     } else if (kind === "slab") {
       if (props.type === "double") addOffsetBox(solid, x, y, z, 0, 0, 0, 1, 1, 1, lr, lg, lb);
       else if (props.type === "top") addOffsetBox(solid, x, y, z, 0, 0.5, 0, 1, 1, 1, lr, lg, lb);
@@ -739,11 +844,121 @@ export function buildVoxelMesh(xs, ys, zs, stateIds, palette, sliceMinY, sliceMa
       if (isConnect(x, y, z + 1, "fence")) { r(0.4375, 0.375, 0.625, 0.5625, 0.5625, 1); r(0.4375, 0.75, 0.625, 0.5625, 0.9375, 1); }
       if (isConnect(x, y, z - 1, "fence")) { r(0.4375, 0.375, 0, 0.5625, 0.5625, 0.375); r(0.4375, 0.75, 0, 0.5625, 0.9375, 0.375); }
     } else if (kind === "wall") {
-      addOffsetBox(solid, x, y, z, 0.25, 0, 0.25, 0.75, 1, 0.75, lr, lg, lb);
-      if (isConnect(x + 1, y, z, "wall")) addOffsetBox(solid, x, y, z, 0.75, 0, 0.3125, 1, 0.875, 0.6875, lr, lg, lb);
-      if (isConnect(x - 1, y, z, "wall")) addOffsetBox(solid, x, y, z, 0, 0, 0.3125, 0.25, 0.875, 0.6875, lr, lg, lb);
-      if (isConnect(x, y, z + 1, "wall")) addOffsetBox(solid, x, y, z, 0.3125, 0, 0.75, 0.6875, 0.875, 1, lr, lg, lb);
-      if (isConnect(x, y, z - 1, "wall")) addOffsetBox(solid, x, y, z, 0.3125, 0, 0, 0.6875, 0.875, 0.25, lr, lg, lb);
+      const wallConn = (dx, dz) => {
+        const s = at(x + dx, y, z + dz);
+        if (!s) return false;
+        const ninf = info[s];
+        return Boolean(ninf && (ninf.opaque || ninf.kind === "wall" || ninf.kind === "bars"));
+      };
+      const aboveId = at(x, y + 1, z);
+      const aboveInf = aboveId ? info[aboveId] : null;
+      const aboveSolid = Boolean(aboveInf && aboveInf.opaque);
+      const aboveWall = Boolean(aboveInf && aboveInf.kind === "wall");
+      const belowId = at(x, y - 1, z);
+      const belowInf = belowId ? info[belowId] : null;
+      const belowSolid = Boolean(belowInf && belowInf.opaque);
+
+      const armHeight = (dir, dx, dz) => {
+        const explicit = props[dir];
+        if (explicit === "tall") return 1.0;
+        if (explicit === "low") return 0.875;
+        if (explicit === "none") return 0;
+        if (!wallConn(dx, dz)) return 0;
+        if (aboveSolid) return 1.0;
+        if (aboveWall) {
+          const ap = aboveInf.props[dir];
+          if (ap === "low" || ap === "tall") return 1.0;
+          const s = at(x + dx, y + 1, z + dz);
+          const ninf = s ? info[s] : null;
+          if (ninf && (ninf.opaque || ninf.kind === "wall" || ninf.kind === "bars")) return 1.0;
+        }
+        return 0.875;
+      };
+
+      const hE = armHeight("east", 1, 0);
+      const hW = armHeight("west", -1, 0);
+      const hS = armHeight("south", 0, 1);
+      const hN = armHeight("north", 0, -1);
+
+      const straightEW = hE > 0 && hW > 0 && hN === 0 && hS === 0;
+      const straightNS = hN > 0 && hS > 0 && hE === 0 && hW === 0;
+      const hasPost = props.up != null ? (props.up === "true") : !(straightEW || straightNS);
+
+      const cTop = aboveSolid || aboveWall;
+      const cBot = belowSolid || Boolean(belowInf && belowInf.kind === "wall");
+      const cE = isOpaque(x + 1, y, z) || (at(x + 1, y, z) > 0 && info[at(x + 1, y, z)]?.kind === "wall");
+      const cW = isOpaque(x - 1, y, z) || (at(x - 1, y, z) > 0 && info[at(x - 1, y, z)]?.kind === "wall");
+      const cS = isOpaque(x, y, z + 1) || (at(x, y, z + 1) > 0 && info[at(x, y, z + 1)]?.kind === "wall");
+      const cN = isOpaque(x, y, z - 1) || (at(x, y, z - 1) > 0 && info[at(x, y, z - 1)]?.kind === "wall");
+
+      if (!hasPost && straightEW) {
+        if (hE === hW) {
+          let m = 16 | 32;
+          if (!(hE >= 1 && cTop)) m |= 1;
+          if (!cBot) m |= 2;
+          if (!cE) m |= 4;
+          if (!cW) m |= 8;
+          addOffsetBox(solid, x, y, z, 0, 0, 0.3125, 1, hE, 0.6875, lr, lg, lb, m);
+        } else {
+          addOffsetBox(solid, x, y, z, 0, 0, 0.3125, 0.5, hW, 0.6875, lr, lg, lb, 63 & ~(cBot ? 2 : 0) & ~(cW ? 8 : 0));
+          addOffsetBox(solid, x, y, z, 0.5, 0, 0.3125, 1, hE, 0.6875, lr, lg, lb, 63 & ~(cBot ? 2 : 0) & ~(cE ? 4 : 0));
+        }
+      } else if (!hasPost && straightNS) {
+        if (hN === hS) {
+          let m = 4 | 8;
+          if (!(hN >= 1 && cTop)) m |= 1;
+          if (!cBot) m |= 2;
+          if (!cS) m |= 16;
+          if (!cN) m |= 32;
+          addOffsetBox(solid, x, y, z, 0.3125, 0, 0, 0.6875, hN, 1, lr, lg, lb, m);
+        } else {
+          addOffsetBox(solid, x, y, z, 0.3125, 0, 0, 0.6875, hN, 0.5, lr, lg, lb, 63 & ~(cBot ? 2 : 0) & ~(cN ? 32 : 0));
+          addOffsetBox(solid, x, y, z, 0.3125, 0, 0.5, 0.6875, hS, 1, lr, lg, lb, 63 & ~(cBot ? 2 : 0) & ~(cS ? 16 : 0));
+        }
+      } else {
+        if (hasPost) {
+          let pm = 63;
+          if (cTop) pm &= ~1;
+          if (cBot) pm &= ~2;
+          addOffsetBox(solid, x, y, z, 0.25, 0, 0.25, 0.75, 1, 0.75, lr, lg, lb, pm);
+        }
+        const xMin = hasPost ? 0.25 : 0.3125;
+        const xMax = hasPost ? 0.75 : 0.6875;
+        const zMin = hasPost ? 0.25 : 0.3125;
+        const zMax = hasPost ? 0.75 : 0.6875;
+        if (hE > 0) {
+          let m = 16 | 32;
+          if (!(hE >= 1 && cTop)) m |= 1;
+          if (!cBot) m |= 2;
+          if (!cE) m |= 4;
+          if (!hasPost) m |= 8;
+          addOffsetBox(solid, x, y, z, xMax, 0, 0.3125, 1, hE, 0.6875, lr, lg, lb, m);
+        }
+        if (hW > 0) {
+          let m = 16 | 32;
+          if (!(hW >= 1 && cTop)) m |= 1;
+          if (!cBot) m |= 2;
+          if (!cW) m |= 8;
+          if (!hasPost) m |= 4;
+          addOffsetBox(solid, x, y, z, 0, 0, 0.3125, xMin, hW, 0.6875, lr, lg, lb, m);
+        }
+        if (hS > 0) {
+          let m = 4 | 8;
+          if (!(hS >= 1 && cTop)) m |= 1;
+          if (!cBot) m |= 2;
+          if (!cS) m |= 16;
+          if (!hasPost) m |= 32;
+          addOffsetBox(solid, x, y, z, 0.3125, 0, zMax, 0.6875, hS, 1, lr, lg, lb, m);
+        }
+        if (hN > 0) {
+          let m = 4 | 8;
+          if (!(hN >= 1 && cTop)) m |= 1;
+          if (!cBot) m |= 2;
+          if (!cN) m |= 32;
+          if (!hasPost) m |= 16;
+          addOffsetBox(solid, x, y, z, 0.3125, 0, 0, 0.6875, hN, zMin, lr, lg, lb, m);
+        }
+      }
     } else if (kind === "bars") {
       addOffsetBox(solid, x, y, z, 0.4375, 0, 0.4375, 0.5625, 1, 0.5625, lr, lg, lb);
       if (isConnect(x + 1, y, z, "bars")) addOffsetBox(solid, x, y, z, 0.5625, 0, 0.4375, 1, 1, 0.5625, lr, lg, lb);
