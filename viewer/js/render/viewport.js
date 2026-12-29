@@ -393,6 +393,11 @@ export class VoxelViewport {
     const cz = (b.min.z + b.max.z) * 0.5;
     const span = Math.max(b.size.x, b.size.y, b.size.z, 8);
     const dist = span * 1.48;
+    // Scale fog, far plane, and max orbit distance so large interchanges stay crisp and unclipped
+    this.camera.far = Math.max(2200, dist * 4);
+    this.camera.updateProjectionMatrix();
+    this.controls.maxDistance = Math.max(950, dist * 3);
+    if (this.scene.fog) this.scene.fog.density = Math.min(0.0018, 0.28 / dist);
     this.controls.target.set(cx, cy, cz);
     if (preset === "front") this.camera.position.set(cx, cy, cz + dist);
     else if (preset === "right") this.camera.position.set(cx + dist, cy, cz);

@@ -43,7 +43,7 @@ const viewport = new VoxelViewport(el("viewport-stage"), {
   },
 });
 
-const worker = new Worker("./js/worker.js", { type: "module" });
+const worker = new Worker("./js/worker.js?v=2", { type: "module" });
 
 const state = {
   catalog: [],
@@ -845,7 +845,7 @@ dropzone.addEventListener("drop", (e) => handleLocalFile(e.dataTransfer?.files?.
 
 async function init() {
   try {
-    const res = await fetch(ASSETS_BASE + "catalog.json");
+    const res = await fetch(ASSETS_BASE + "catalog.json", { cache: "no-cache" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const cat = await res.json();
     state.catalog = cat.assets || [];
