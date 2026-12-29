@@ -668,7 +668,8 @@ export function extractExposedParams(graph) {
         placeholder: ui.placeholder || "",
       };
       if (n.op === "NUMBER_INPUT") {
-        if (widget === "TOGGLE") {
+        const isAutoToggle = widget === "AUTO" && n.integer && ui.min === 0 && ui.max === 1 && (!ui.step || ui.step === 1);
+        if (widget === "TOGGLE" || isAutoToggle) {
           params.push({
             ...common,
             type: "BOOL",
