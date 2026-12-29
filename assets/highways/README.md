@@ -8,6 +8,8 @@ Start a new interchange by choosing a traffic pattern. Reuse the road cross sect
 | [Kreuz München-Ost](MuenchenOst/highway/MuenchenOst.vgs) · [plan](MuenchenOst/plan.png) | Four loops, four direct ramps and collectors | 481 × 14 × 481 | 201,298 | 6 |
 | [Dallas High Five](HighFive/highway/HighFive.vgs) · [plan](HighFive/plan.png) | Directional flyovers at five road elevations | 597 × 44 × 597 | 230,222 | 8 |
 
+For procedural revisions, follow the [agent workflow and regression matrix](AGENT-WORKFLOW.md). The [Gemini implementation prompt](GEMINI.md) covers editor validation, preview performance, thumbnails and component tools.
+
 ## Decide before drawing
 
 - Sketch the four edges of the site and mark the position, direction and elevation of each connection. Keep the two mainlines straight and align them with X and Z by default. Put the crossing at the common origin.
