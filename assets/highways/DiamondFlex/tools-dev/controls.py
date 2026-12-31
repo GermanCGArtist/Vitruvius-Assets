@@ -27,6 +27,7 @@ NUM_CONTROLS = {
     "trench": ("int", "Trench", 1, 0, 1, "Earthworks", "", "Emit flared Earthworks/DIG trench excavation for the Autobahn mainline, rising slip ramps, and outer fences.", "TOGGLE", None),
     "trench_top": ("int", "Trench_Surface_Y", 12, 0, 48, "Earthworks", "blocks", "Fallback natural ground surface Y (local) for trench excavation when live terrain is not loaded.", "SLIDER", None),
     "trench_bench": ("int", "Trench_Bench", 2, 1, 6, "Earthworks", "blocks", "Flat margin outside the perimeter fence before the 1:1 trench cut slope begins.", "SLIDER", None),
+    "bank_depth": ("int", "Embankment_Depth", 0, 0, 32, "Earthworks", "blocks", "Extend hollow 1:1 embankments downward below Y=0 (works on ramps, crossroad, AND at-grade Autobahn over valleys/lakes).", "SLIDER", None),
     "draft": ("int", "Layout_Only", 0, 0, 1, "Preview", "", "Fast draft mode showing road surfaces and markings only (skips earthworks, barriers, and lights).", "TOGGLE", None),
 }
 

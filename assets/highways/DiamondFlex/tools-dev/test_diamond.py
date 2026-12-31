@@ -358,6 +358,7 @@ def run_cli_matrix(vgs_path):
         ("layout_only_draft", {"draft": 1}),
         ("asymmetric_offsets", {"sw_off": -16, "se_on": 16, "ne_off": 12, "nw_on": -12, "cross_north_y": 10, "cross_south_y": 4, "cross_north_stub": 10, "cross_south_stub": 32}),
         ("rounded_charlottenplatz", {"bridge_style": 1}),
+        ("deep_embankment", {"bank_depth": 12}),
     ]
     for name, ov in cases:
         txt = base_txt
@@ -389,6 +390,7 @@ if __name__ == "__main__":
         ("layout_only_draft", {"draft": 1}),
         ("asymmetric_offsets", {"sw_off": -16, "se_on": 16, "ne_off": 12, "nw_on": -12, "cross_north_y": 10, "cross_south_y": 4, "cross_north_stub": 10, "cross_south_stub": 32}),
         ("rounded_charlottenplatz", {"bridge_style": 1}),
+        ("deep_embankment", {"bank_depth": 12}),
     ]:
         g_c, e_c = eval_local(**ov)
         check_geometry(g_c, e_c, cname)

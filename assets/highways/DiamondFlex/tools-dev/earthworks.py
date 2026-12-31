@@ -13,12 +13,15 @@ flare = bridge_flare(z_bridge, bridge_style)
 # Copy incoming layout blocks and record road top heights
 road_top = {}
 road_cols = {}
+ground_all = {}
 for x, y, z, m in geo1.blocks():
     geo.set(x, y, z, m)
     if m == pavement or m == marking or m == subbase or "stone_brick_stairs" in m:
         if (x, z) not in road_top or y > road_top[(x, z)]:
             road_top[(x, z)] = y
         road_cols[(x, z)] = y
+    if y == 0 and (m == verge or m == pavement or m == marking or m == subbase or "stone_brick_stairs" in m):
+        ground_all[(x, z)] = 0
 
 # 1. Overpass bridge deck edge rounding (flush underside chamfer under EVERY stepped edge block!)
 #    Single authentic collum-H_01 pier in the central median (Z=0) — no awkward outer piers buried in embankment slopes!
@@ -191,10 +194,12 @@ for _ in range(dam_berm + 1):
                 nxt[k] = h
     frontier = nxt
 
-# Propagate 1:1 stepped dirt slope outward from both the outer flat berm AND the inner ramp curbs
+# Propagate 1:1 stepped dirt slope outward from outer flat berm, inner ramp curbs (Embankment mode),
+# AND down below Y=0 (down to -bank_depth) from the at-grade Autobahn & all embankments when bank_depth > 0!
 max_h = max(deck_h, cross_north_y, cross_south_y)
+min_h = -bank_depth
 buckets = {}
-for yy in range(0, max_h + 2):
+for yy in range(min_h, max_h + 2):
     buckets[yy] = []
 
 bank_h = {}
@@ -207,7 +212,17 @@ for col, h in berm_h.items():
     if h in buckets:
         buckets[h].append(col)
 
-for cur_h in range(max_h, 0, -1):
+# When bank_depth > 0, seed all Y=0 at-grade Autobahn & outer verge columns so they grow 1:1 hollow dams downward!
+if bank_depth > 0:
+    for col in ground_all:
+        if col not in bank_h:
+            bank_h[col] = 0
+            buckets[0].append(col)
+
+z_lo_lim = -(z_north + bank_depth)
+z_hi_lim = z_south + bank_depth
+
+for cur_h in range(max_h, min_h, -1):
     next_h = cur_h - 1
     for x, z in buckets[cur_h]:
         for dx, dz in NEAR8:
@@ -216,43 +231,48 @@ for cur_h in range(max_h, 0, -1):
             k = (nx, nz)
             if k in forbidden or k in seed_cols or k in berm_h:
                 continue
-            if abs(nx) > hwy_half or nz < -z_north or nz > z_south:
+            if next_h >= 0 and k in ground_all:
+                continue
+            if abs(nx) > hwy_half or nz < z_lo_lim or nz > z_hi_lim:
                 continue
             if k not in bank_h or bank_h[k] < next_h:
                 bank_h[k] = next_h
-                if next_h > 0:
+                if next_h > min_h:
                     buckets[next_h].append(k)
 
 for col in bank_h:
-    if col in seed_cols:
+    if col in seed_cols or col in ground_all:
         continue
     x, z = col
     sh = bank_h[col]
     if col in road_cols and road_cols[col] == 0:
         continue
+    # Clip below-zero bank extension cleanly against loaded solid terrain/lakebed (with 1-block embed)
+    if sh < 0 and terrain.has_data and terrain.loaded(x, z):
+        g = terrain.solid_y(x, z)
+        if g is not None and sh < g - 1:
+            continue
     # In Sloped Embankment mode, never let the dirt slope poke above the bridge deck soffit (deck_h - 2)
     if ramp_style == 1 and abs(z) <= z_bridge and abs(x) <= bridge_curb_x(z, r_cross_curb, z_bridge, bridge_style) + 1:
         sh = min(sh, deck_h - 2)
     geo.set(x, sh, z, verge)
-    if sh >= 1:
-        geo.set(x, sh - 1, z, subbase)
-    else:
-        geo.set(x, -1, z, subbase)
+    geo.set(x, sh - 1, z, subbase)
     min_nb = sh
     for dx, dz, _ in DIRS4:
         nb = (x + dx, z + dz)
-        nh = bank_h.get(nb, -1)
+        nh = bank_h.get(nb, min_h - 1)
         if nh < min_nb:
             min_nb = nh
     if min_nb < sh - 1:
-        lo_y = max(0, min_nb)
+        lo_y = max(min_h, min_nb)
         for y in range(lo_y, sh - 1):
             geo.set(x, y, z, subbase)
-    if sh >= 2:
+    if sh >= 2 and bank_depth == 0:
         geo.set(x, -1, z, subbase)
 
-for col in seed_cols:
-    x, z = col
-    h = seed_cols[col]
-    if h >= 2:
-        geo.set(x, -1, z, subbase)
+if bank_depth == 0:
+    for col in seed_cols:
+        x, z = col
+        h = seed_cols[col]
+        if h >= 2:
+            geo.set(x, -1, z, subbase)
