@@ -139,7 +139,7 @@ else:
 # 4. Bermed Hollow 1:1 Embankments (flat dam_berm + 1 outside railings, then 1:1 stepped dirt + stone-brick backing)
 forbidden = {}
 for x in range(-hwy_half - 2, hwy_half + 3):
-    z_forb = (z_ramp - w_ramp) if ramp_style == 0 else (r_hwy_curb + 1)
+    z_forb = (z_ramp - w_ramp) if ramp_style == 0 else r_hwy_curb
     for z in range(-z_forb, z_forb + 1):
         forbidden[(x, z)] = 1
 # In Tight Urban mode, keep the entire bridge bay open; in Sloped Embankment mode, only keep the highway bay open

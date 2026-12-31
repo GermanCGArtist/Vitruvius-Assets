@@ -25,15 +25,13 @@ def ramp_metrics(hwy_lanes, ramp_lanes, ramp_style):
     # 2L: 3w+1w+3w lanes + inner/outer white stripes (±4) + curbs (±5) = 11w total
     w_ramp = 3 if ramp_lanes == 1 else 5
     # Tight Urban: retaining wall sits 2 blocks behind highway curb (1 block pilaster relief + wall face)
-    # Sloped Embankment: ramp runs diagonally down the dam so at the crest (Y=10) it needs 11 blocks,
-    # tapering smoothly inward as it descends to Y=0 (saving huge space!).
-    ramp_gap = 2 if ramp_style == 0 else 11
+    # Sloped Embankment: at height h, inner curb sits at r_hwy_curb + h + 2 so the 1:1 slope
+    # ALWAYS lands cleanly at Y=0 at r_hwy_curb + 2 (leaving a 1-block flat verge at r_hwy_curb + 1).
+    ramp_gap = 2 if ramp_style == 0 else 12
     z_ramp = r_hwy_curb + ramp_gap + w_ramp
     z_bridge = r_hwy_curb + ramp_gap - 1
     z_merge = r_out_stripe + (w_ramp - 1)
-    # Tight Urban shifts laterally on the flat after the retaining wall ends;
-    # Sloped Embankment shifts diagonally during the descent itself, needing only a short 16-block gore flare!
-    shift_len = 44 if ramp_style == 0 else 16
+    shift_len = 44 if ramp_style == 0 else 24
     return w_ramp, ramp_gap, z_ramp, z_bridge, z_merge, shift_len
 
 def quad_stations(hwy_lanes, cross_lanes, ramp_lanes, ramp_style, ramp_grade, taper_len, clearance, offset):
@@ -106,13 +104,14 @@ def ramp_profile(a, hwy_lanes, cross_lanes, ramp_lanes, ramp_style, ramp_grade, 
         return deck_h, float(z_ramp)
     if ramp_style == 1:
         # Sloped Embankment: run diagonally sideways down the dam as elevation drops!
-        # At x_crest (Y=deck_h) -> z_ramp; at x_foot (Y=0) -> r_hwy_curb + w_ramp + 1;
-        # then smoothly finish the last few blocks into z_merge over shift_len.
-        z_foot = float(r_hwy_curb + w_ramp + 1)
+        # Lock inner curb to r_hwy_curb + h + 2 at every height h so the 1:1 dirt slope ALWAYS lands cleanly at Y=0!
+        z_foot = float(r_hwy_curb + w_ramp + 2)
         if a <= x_foot:
-            t = float(a - x_crest) / float(max(1, x_foot - x_crest))
             h = max(0, deck_h - (a - x_crest) // ramp_grade)
-            zc = z_ramp + (z_foot - z_ramp) * t
+            t = float(a - x_crest) / float(max(1, x_foot - x_crest))
+            zc_lin = z_ramp + (z_foot - z_ramp) * t
+            # Never let inner curb get closer than r_hwy_curb + h + 2
+            zc = max(zc_lin, float(r_hwy_curb + w_ramp + h + 2))
             return h, zc
         t = min(1.0, max(0.0, float(a - x_foot) / float(max(1, shift_len))))
         s = t * t * (3.0 - 2.0 * t)
