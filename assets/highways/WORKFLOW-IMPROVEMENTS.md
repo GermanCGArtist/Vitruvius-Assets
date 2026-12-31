@@ -16,6 +16,10 @@ Concrete engine fixes and authoring-workflow tools identified while building, vi
 - **Unusable from far away:** `GizmoLayout.arrow(...)` disables arrows whenever `pxPerBlock < 2.0`, disabling all three move axes and the XZ plane handle at 300+ blocks even when perpendicular to the camera. Replace with a view-angle foreshortening check (`abs(dot(axisDir, camForward)) < 0.96`).
 - **Click hitbox offset:** Unify projection, drawing, and hit-testing on the exact same viewport dimensions, actual rendered camera FOV/projection matrix (`GameRenderer.getFov`), and DPI-consistent cursor coordinates, and hit-test directly against the last `drawn` `GizmoLayout` on mouse press.
 
+### D. Heavymatic Cutaway & Trench QA Helpers
+- **Automatic `Cutaway_Mode` warning:** Warn in the Workbench / Properties panel whenever an HDA emits `Earthworks/DIG` boxes without exposing a `Cutaway_Mode` control.
+- **Cutaway & Trench Linter:** Flag `DIG` boxes that (a) cut below `Y = 0` into concrete-powder support layers, (b) leave native terrain trapped on top of stacked bridge decks or inside retaining-wall bays, or (c) seal off external road port ends with end-wall slopes.
+
 ## 2. Authoring & QA Workflow Tools (Plugin / Editor Roadmap)
 
 1. **Zero-click Live Hot-Reload (`--watch`):** Watch linked `.vgs` / `.lasm` files on disk and re-evaluate off the render thread, swapping the live ghost preview in-place without reloading the world or losing camera/selection state.
