@@ -54,6 +54,13 @@ def format_ports(prefix):
         if tip:
             s += f' paramUi.tooltip="{tip}"'
         lines.append(s)
+    if prefix == "top_":
+        lines.append(
+            'top_cutaway = number_input name="Cutaway_Mode" integer=true value=0 '
+            'paramUi.min=0 paramUi.max=3 paramUi.step=1 paramUi.folder="Earthworks" '
+            'paramUi.widget=CHOICE paramUi.choices=["ON","CUTAWAY_ONLY","WIREFRAME","OFF"] '
+            'paramUi.tooltip="Heavymatic terrain cutaway display mode."'
+        )
     for k, (label, blk, folder, tip) in BLOCK_CONTROLS.items():
         lines.append(
             f'{prefix}{k} = block_state_input name="{label}" block={blk} '
