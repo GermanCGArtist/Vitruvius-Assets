@@ -1126,7 +1126,9 @@ for col in road_top:
             continue
     seed_cols[col] = h
 
-# Expand flat berm (dam_berm + 1 blocks wide at exact road height h so the perimeter fence sits 1 full block inside the slope edge!)
+# Expand flat berm (dam_berm + 1 blocks wide at exact road height h on the OUTER fenced side;
+# on the highway-facing INNER side in Sloped Embankment mode, start the 1:1 slope directly from the inner curb
+# so the slope always lands cleanly at Y=0 without clipping into a vertical wall!)
 berm_h = {}
 frontier = dict(seed_cols)
 for _ in range(dam_berm + 1):
@@ -1139,12 +1141,15 @@ for _ in range(dam_berm + 1):
                 continue
             if abs(nx) > hwy_half or nz < -z_north or nz > z_south:
                 continue
+            # Do not expand the outer fence berm inward toward the highway in Sloped Embankment mode
+            if ramp_style == 1 and abs(nz) < abs(z) and abs(nz) <= z_ramp:
+                continue
             if k not in berm_h or berm_h[k] < h:
                 berm_h[k] = h
                 nxt[k] = h
     frontier = nxt
 
-# Propagate 1:1 stepped dirt slope outward from the flat berm edge
+# Propagate 1:1 stepped dirt slope outward from both the outer flat berm AND the inner ramp curbs
 max_h = max(deck_h, cross_north_y, cross_south_y)
 buckets = {}
 for yy in range(0, max_h + 2):
@@ -1153,6 +1158,8 @@ for yy in range(0, max_h + 2):
 bank_h = {}
 for col, h in seed_cols.items():
     bank_h[col] = h
+    if ramp_style == 1 and h in buckets:
+        buckets[h].append(col)
 for col, h in berm_h.items():
     bank_h[col] = h
     if h in buckets:
