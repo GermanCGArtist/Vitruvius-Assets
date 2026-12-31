@@ -12,6 +12,7 @@ Version-controlled source repository for procedural HDA generators (`.vgs` Graph
 
 | Asset | Category | Engine | Source | Description |
 |---|---|---|---|---|
+| **DiamondFlex** | Infrastructure | Python | [DiamondFlex.vgs](assets/highways/DiamondFlex/highway/DiamondFlex.vgs) | Parametric straight urban diamond interchange with Tight Urban retaining walls or diagonal 1:1 embankment ramps, Straight or Charlottenplatz rounded bridge, independent N/S crossroad heights & lengths, and rising-ramp trench Heavymatics. |
 | **Dreieck Inntal** | Infrastructure | Python | [Inntal.vgs](assets/highways/Inntal/highway/Inntal.vgs) | Three-arm interchange with a loop and twin decks. |
 | **Kreuz München-Ost** | Infrastructure | Python | [MuenchenOst.vgs](assets/highways/MuenchenOst/highway/MuenchenOst.vgs) | Compact cloverleaf with collectors and four direct ramps. |
 | **Dallas High Five** | Infrastructure | Python | [HighFive.vgs](assets/highways/HighFive/highway/HighFive.vgs) | Five road elevations with eight directional connectors. |

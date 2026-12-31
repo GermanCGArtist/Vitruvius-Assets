@@ -6,9 +6,10 @@ Start a new interchange by choosing a traffic pattern. Reuse the road cross sect
 |---|---|---|---:|---:|
 | [Dreieck Inntal](Inntal/highway/Inntal.vgs) · [plan](Inntal/plan.png) | Three arms, a loop and a short twin-deck crossing | 548 × 14 × 432 | 127,227 | 8 |
 | [Kreuz München-Ost](MuenchenOst/highway/MuenchenOst.vgs) · [plan](MuenchenOst/plan.png) | Four loops, four direct ramps and collectors | 481 × 14 × 481 | 201,298 | 6 |
+| [DiamondFlex](DiamondFlex/highway/DiamondFlex.vgs) · [plan](DiamondFlex/plan.png) · [docs](DiamondFlex/README.md) | Straight urban diamond interchange (Tight Urban / diagonal Sloped Embankment, Straight / Charlottenplatz rounded bridge, trench Heavymatics) | 587 × 19 × 385 | 124,209 | HDA |
 | [Dallas High Five](HighFive/highway/HighFive.vgs) · [plan](HighFive/plan.png) | Directional flyovers at five road elevations | 597 × 44 × 597 | 230,222 | 8 |
 
-For procedural revisions, follow the [agent workflow and regression matrix](AGENT-WORKFLOW.md). The [Gemini implementation prompt](GEMINI.md) covers editor validation, preview performance, thumbnails and component tools.
+For procedural revisions, follow the [agent workflow and regression matrix](AGENT-WORKFLOW.md). The [Gemini implementation prompt](GEMINI.md) covers editor validation, preview performance, thumbnails and component tools. See [workflow and engine improvements](WORKFLOW-IMPROVEMENTS.md) for authoring tooling recommendations.
 
 ## Decide before drawing
 

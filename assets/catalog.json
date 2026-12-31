@@ -3,38 +3,439 @@
   "title": "Vitruvius Assets",
   "description": "Procedural HDA generators (.vgs / .py) for Vitruvius & Liskov servers.",
   "assets": [
-    {"id": "highfive", "name": "Dallas High Five", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive.vgs", "description": "Five road elevations with eight directional connectors.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_banks", "name": "Dallas High Five · Banks", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Banks.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_central", "name": "Dallas High Five · Central", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Central.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_lbj", "name": "Dallas High Five · LBJ", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_LBJ.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_piers", "name": "Dallas High Five · Piers", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Piers.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_sky20", "name": "Dallas High Five · Sky20", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Sky20.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_sky30", "name": "Dallas High Five · Sky30", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Sky30.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_sky40", "name": "Dallas High Five · Sky40", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Sky40.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highfive_sweeps", "name": "Dallas High Five · Sweeps", "category": "Infrastructure", "engine": "python", "file": "highways/HighFive/highway/HighFive_Sweeps.vgs", "description": "Shared-origin section of Dallas High Five.", "tags": ["python", "highway", "interchange"]},
-    {"id": "highway_alignment_hda", "name": "Highway Alignment HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_alignment_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "highway_bridge_hda", "name": "Highway Bridge HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_bridge_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "highway_overfly_hda", "name": "Highway Overfly HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_overfly_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "highway_ramp_hda", "name": "Highway Ramp HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_ramp_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "highway_roadway_hda", "name": "Highway Roadway HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_roadway_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "highway_trench_hda", "name": "Highway Trench HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_trench_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "highway_tunnel_hda", "name": "Highway Tunnel HDA", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/highway_tunnel_hda.vgs", "description": "Curve-driven highway module with exposed Workbench controls.", "tags": ["python", "highway", "parametric"]},
-    {"id": "inntal", "name": "Dreieck Inntal", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal.vgs", "description": "Three-arm interchange with a loop and twin decks.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_a8", "name": "Dreieck Inntal · A8", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_A8.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_a93", "name": "Dreieck Inntal · A93", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_A93.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_banks", "name": "Dreieck Inntal · Banks", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_Banks.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_east", "name": "Dreieck Inntal · East", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_East.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_flyover", "name": "Dreieck Inntal · Flyover", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_Flyover.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_loop", "name": "Dreieck Inntal · Loop", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_Loop.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_south", "name": "Dreieck Inntal · South", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_South.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "inntal_west", "name": "Dreieck Inntal · West", "category": "Infrastructure", "engine": "python", "file": "highways/Inntal/highway/Inntal_West.vgs", "description": "Shared-origin section of Dreieck Inntal.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost", "name": "Kreuz München-Ost", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst.vgs", "description": "Compact cloverleaf with collectors and four direct ramps.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost_a94", "name": "Kreuz München-Ost · A94", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst_A94.vgs", "description": "Shared-origin section of Kreuz München-Ost.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost_a99", "name": "Kreuz München-Ost · A99", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst_A99.vgs", "description": "Shared-origin section of Kreuz München-Ost.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost_banks", "name": "Kreuz München-Ost · Banks", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst_Banks.vgs", "description": "Shared-origin section of Kreuz München-Ost.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost_direct", "name": "Kreuz München-Ost · Direct", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst_Direct.vgs", "description": "Shared-origin section of Kreuz München-Ost.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost_flyover", "name": "Kreuz München-Ost · Flyover", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst_Flyover.vgs", "description": "Shared-origin section of Kreuz München-Ost.", "tags": ["python", "highway", "interchange"]},
-    {"id": "muenchenost_loops", "name": "Kreuz München-Ost · Loops", "category": "Infrastructure", "engine": "python", "file": "highways/MuenchenOst/highway/MuenchenOst_Loops.vgs", "description": "Shared-origin section of Kreuz München-Ost.", "tags": ["python", "highway", "interchange"]},
+    {
+      "id": "diamond_flex",
+      "name": "DiamondFlex (Urban Diamond Interchange)",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/DiamondFlex/highway/DiamondFlex.vgs",
+      "description": "Parametric straight urban diamond interchange (Anschlussstelle in Rautenform) with Tight Urban sculpted retaining walls or diagonal 1:1 sloped embankment ramps, Straight or Stuttgart Charlottenplatz rounded bridge, independent N/S crossroad heights & lengths, and rising-ramp trench Heavymatics (25 HDA parameters).",
+      "tags": [
+        "python",
+        "highway",
+        "interchange",
+        "diamond",
+        "autobahn",
+        "bridge",
+        "heavymatics"
+      ]
+    },
+    {
+      "id": "highfive",
+      "name": "Dallas High Five",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive.vgs",
+      "description": "Five road elevations with eight directional connectors.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_banks",
+      "name": "Dallas High Five · Banks",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Banks.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_central",
+      "name": "Dallas High Five · Central",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Central.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_lbj",
+      "name": "Dallas High Five · LBJ",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_LBJ.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_piers",
+      "name": "Dallas High Five · Piers",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Piers.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_sky20",
+      "name": "Dallas High Five · Sky20",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Sky20.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_sky30",
+      "name": "Dallas High Five · Sky30",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Sky30.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_sky40",
+      "name": "Dallas High Five · Sky40",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Sky40.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highfive_sweeps",
+      "name": "Dallas High Five · Sweeps",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighFive/highway/HighFive_Sweeps.vgs",
+      "description": "Shared-origin section of Dallas High Five.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "highway_alignment_hda",
+      "name": "Highway Alignment HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_alignment_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "highway_bridge_hda",
+      "name": "Highway Bridge HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_bridge_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "highway_overfly_hda",
+      "name": "Highway Overfly HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_overfly_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "highway_ramp_hda",
+      "name": "Highway Ramp HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_ramp_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "highway_roadway_hda",
+      "name": "Highway Roadway HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_roadway_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "highway_trench_hda",
+      "name": "Highway Trench HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_trench_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "highway_tunnel_hda",
+      "name": "Highway Tunnel HDA",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/highway_tunnel_hda.vgs",
+      "description": "Curve-driven highway module with exposed Workbench controls.",
+      "tags": [
+        "python",
+        "highway",
+        "parametric"
+      ]
+    },
+    {
+      "id": "inntal",
+      "name": "Dreieck Inntal",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal.vgs",
+      "description": "Three-arm interchange with a loop and twin decks.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_a8",
+      "name": "Dreieck Inntal · A8",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_A8.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_a93",
+      "name": "Dreieck Inntal · A93",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_A93.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_banks",
+      "name": "Dreieck Inntal · Banks",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_Banks.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_east",
+      "name": "Dreieck Inntal · East",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_East.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_flyover",
+      "name": "Dreieck Inntal · Flyover",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_Flyover.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_loop",
+      "name": "Dreieck Inntal · Loop",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_Loop.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_south",
+      "name": "Dreieck Inntal · South",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_South.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "inntal_west",
+      "name": "Dreieck Inntal · West",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/Inntal/highway/Inntal_West.vgs",
+      "description": "Shared-origin section of Dreieck Inntal.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost",
+      "name": "Kreuz München-Ost",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst.vgs",
+      "description": "Compact cloverleaf with collectors and four direct ramps.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost_a94",
+      "name": "Kreuz München-Ost · A94",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst_A94.vgs",
+      "description": "Shared-origin section of Kreuz München-Ost.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost_a99",
+      "name": "Kreuz München-Ost · A99",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst_A99.vgs",
+      "description": "Shared-origin section of Kreuz München-Ost.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost_banks",
+      "name": "Kreuz München-Ost · Banks",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst_Banks.vgs",
+      "description": "Shared-origin section of Kreuz München-Ost.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost_direct",
+      "name": "Kreuz München-Ost · Direct",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst_Direct.vgs",
+      "description": "Shared-origin section of Kreuz München-Ost.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost_flyover",
+      "name": "Kreuz München-Ost · Flyover",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst_Flyover.vgs",
+      "description": "Shared-origin section of Kreuz München-Ost.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
+    {
+      "id": "muenchenost_loops",
+      "name": "Kreuz München-Ost · Loops",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/MuenchenOst/highway/MuenchenOst_Loops.vgs",
+      "description": "Shared-origin section of Kreuz München-Ost.",
+      "tags": [
+        "python",
+        "highway",
+        "interchange"
+      ]
+    },
     {
       "id": "dam_generator",
       "name": "Dam Generator",
@@ -42,7 +443,13 @@
       "engine": "native",
       "file": "dam_generator/dam_generator_hda.vgs",
       "description": "Stepped embankment & bridge abutment generator with 6 layout modes, Enderman-safe backing layers, corner bevel styles, road/rail cutout, and group-tagged weathering.",
-      "tags": ["native", "infrastructure", "dam", "embankment", "parametric"]
+      "tags": [
+        "native",
+        "infrastructure",
+        "dam",
+        "embankment",
+        "parametric"
+      ]
     },
     {
       "id": "brutalist_bot_base",
@@ -51,7 +458,13 @@
       "engine": "native",
       "file": "brutalist_bot_base/brutalist_bot_base_hda.vgs",
       "description": "Mirror-symmetric 31×31 brutalist diagrid bot base on stilts with chamfered columns, double-chest dump stories, bed stories, crown canopy, and swappable stair/joint materials.",
-      "tags": ["native", "bot-base", "brutalist", "diagrid", "storage"]
+      "tags": [
+        "native",
+        "bot-base",
+        "brutalist",
+        "diagrid",
+        "storage"
+      ]
     },
     {
       "id": "manhattan_bot_base_stilts",
@@ -60,7 +473,12 @@
       "engine": "native",
       "file": "manhattan_bot_base_stilts/manhattan_bot_base_stilts.vgs",
       "description": "Pure native-node 32×32 Manhattan bot base on adjustable stilts with switchback staircases, elevated ops hub, bed stories, and bulk double-chest storage.",
-      "tags": ["native", "bot-base", "stilts", "manhattan"]
+      "tags": [
+        "native",
+        "bot-base",
+        "stilts",
+        "manhattan"
+      ]
     },
     {
       "id": "manhattan_bot_base",
@@ -69,7 +487,12 @@
       "engine": "python",
       "file": "manhattan_bot_base/manhattan_bot_base.vgs",
       "description": "Parametric 32×32 (2×2 chunk) multi-story fleet base driven by bot count and target bulk storage capacity, with configurable clearance, dual stairwells, and palette.",
-      "tags": ["python", "bot-base", "manhattan", "storage"]
+      "tags": [
+        "python",
+        "bot-base",
+        "manhattan",
+        "storage"
+      ]
     },
     {
       "id": "custom_tree_generator",
@@ -78,7 +501,12 @@
       "engine": "python",
       "file": "custom_tree_generator/custom_tree_generator.py",
       "description": "Procedural trees and shrubs across 6 species (Oak, Pine, Willow, Ancient, Pale Oak, Birch) with bark gradients, roots, canopy spread, and optional overrides.",
-      "tags": ["python", "nature", "tree", "foliage"]
+      "tags": [
+        "python",
+        "nature",
+        "tree",
+        "foliage"
+      ]
     },
     {
       "id": "ribbon_tower_generator",
@@ -87,8 +515,15 @@
       "engine": "python",
       "file": "ribbon_tower_generator/ribbon_tower_generator.vgs",
       "description": "Superellipse twisting ribbon skyscraper with configurable ribbon sides, floor stripes, optional glass diagrid, sky lobby, core cutout, workstation pods, and arched crown.",
-      "tags": ["python", "architecture", "skyscraper", "tower"],
-      "extras": ["ribbon_tower_generator/ribbon_tower_generator.py"]
+      "tags": [
+        "python",
+        "architecture",
+        "skyscraper",
+        "tower"
+      ],
+      "extras": [
+        "ribbon_tower_generator/ribbon_tower_generator.py"
+      ]
     },
     {
       "id": "skyscraper_generator",
@@ -97,8 +532,15 @@
       "engine": "python",
       "file": "skyscraper_generator/skyscraper_generator.vgs",
       "description": "Polygonal twisting/tapering skyscraper with diagrid/column/fin lattice, sky gardens, mechanical floors, double-height lobby, core cutout, workstation pods, and spire.",
-      "tags": ["python", "architecture", "skyscraper", "tower"],
-      "extras": ["skyscraper_generator/skyscraper_generator.py"]
+      "tags": [
+        "python",
+        "architecture",
+        "skyscraper",
+        "tower"
+      ],
+      "extras": [
+        "skyscraper_generator/skyscraper_generator.py"
+      ]
     },
     {
       "id": "skyscraper_lattice",
@@ -107,7 +549,12 @@
       "engine": "python",
       "file": "skyscraper_lattice/skyscraper_lattice.vgs",
       "description": "Compact multi-node Python pipeline (Base → Facade → Lattice) demonstrating group propagation across a parabolic twisting tower with helical girders.",
-      "tags": ["python", "architecture", "lattice", "example"]
+      "tags": [
+        "python",
+        "architecture",
+        "lattice",
+        "example"
+      ]
     },
     {
       "id": "shulker_box_loader",
@@ -116,7 +563,14 @@
       "engine": "python",
       "file": "shulker_box_loader/shulker_box_loader_hda.vgs",
       "description": "1-wide tileable hopper-speed shulker box loader (from Shulkerbox_loader_01 by rablco, normalized 1×5×7 with auto-fixable comparator facing) with alternating concrete striping, role-grouped swaps, redstone-safety checks, per-set toggleable dynamic signs, Heavymatic boxes, and viewport flow guides/handles (27 HDA parameters).",
-      "tags": ["python", "redstone", "shulker", "loader", "storage", "tileable"]
+      "tags": [
+        "python",
+        "redstone",
+        "shulker",
+        "loader",
+        "storage",
+        "tileable"
+      ]
     },
     {
       "id": "shulker_box_unloader",
@@ -125,7 +579,14 @@
       "engine": "python",
       "file": "shulker_box_unloader/shulker_box_unloader_hda.vgs",
       "description": "Dustless 1-wide tileable hopper-speed shulker box unloader (from Samos-Raffq 1wt 1x Box Unloader, 1×4×6) with alternating concrete striping, role-grouped swaps, redstone-safety checks, per-set toggleable dynamic signs, Heavymatic boxes, and viewport flow guides/handles (26 HDA parameters).",
-      "tags": ["python", "redstone", "shulker", "unloader", "storage", "tileable"]
+      "tags": [
+        "python",
+        "redstone",
+        "shulker",
+        "unloader",
+        "storage",
+        "tileable"
+      ]
     },
     {
       "id": "shulker_box_station",
@@ -134,7 +595,15 @@
       "engine": "python",
       "file": "shulker_box_station/shulker_box_station_hda.vgs",
       "description": "Combo loader + unloader station with 3 layout modes (Side-by-side, Facing Aisle, Stacked), independent slice counts, cyan/orange accent coding, shared concrete palette, and 6 independent per-module/per-category sign toggles (35 HDA parameters).",
-      "tags": ["python", "redstone", "shulker", "loader", "unloader", "storage", "station"]
+      "tags": [
+        "python",
+        "redstone",
+        "shulker",
+        "loader",
+        "unloader",
+        "storage",
+        "station"
+      ]
     }
   ]
 }
