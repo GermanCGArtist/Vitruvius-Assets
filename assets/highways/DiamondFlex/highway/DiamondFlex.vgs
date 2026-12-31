@@ -1820,10 +1820,8 @@ z_north, z_south = cross_bounds(
     cross_north_y, cross_south_y, cross_north_stub, cross_south_stub
 )
 
-# Copy incoming geometry and track road levels, structural floors, and fence columns
+# Copy incoming geometry and track road levels & fence columns
 road_levels = {}
-col_min_y = {}
-col_max_y = {}
 fence_cols = {}
 for x, y, z, m in geo1.blocks():
     if m == "minecraft:air":
@@ -1835,17 +1833,10 @@ for x, y, z, m in geo1.blocks():
             road_levels[col] = []
         if y not in road_levels[col]:
             road_levels[col].append(y)
-    if m != "minecraft:torch" and "wall_torch" not in m:
-        if col not in col_min_y or y < col_min_y[col]:
-            col_min_y[col] = y
-        if col not in col_max_y or y > col_max_y[col]:
-            col_max_y[col] = y
     if "iron_bars" in m:
-        # Fence sill sits 1 block below lowest iron_bars (so road/berm height h = y - 2)
         if col not in fence_cols or y - 2 < fence_cols[col]:
             fence_cols[col] = y - 2
 
-# Helper to query natural ground Y (live terrain if loaded, else fallback trench_top)
 def surface_ground(x, z):
     g = trench_top
     if terrain.has_data and terrain.loaded(x, z):
@@ -1879,17 +1870,13 @@ if heavymatics == 1 and draft == 0:
             if hi >= y0 + 1:
                 add_row("CLEAR", y0 + 1, hi, x, z)
 
-    # 1b. Highway & climbing-ramp trench excavation (Earthworks/DIG), including outer perimeter fences!
+    # 1b. Highway & climbing-ramp trench excavation (Earthworks/DIG):
+    #     - Hugs the exact shrinking motorway + auxiliary taper + ramp + perimeter fence width!
+    #     - Never digs into the Y=-1 stone-brick subbase layer (starts at Y = h >= 0)!
+    #     - Covers the retaining wall bay (z_wall) in Tight Urban mode AND clears both under & above the bridge deck!
     if trench == 1:
-        # Map every column inside the Autobahn + climbing ramps + berms + perimeter fences to its trench floor height
         trench_floor = {}
 
-        # Highway mainline + safety lane + median + retaining wall bay (|Z| <= z_bridge, flat at Y = 0)
-        for x in range(-hwy_half, hwy_half + 1):
-            for z in range(-z_bridge, z_bridge + 1):
-                trench_floor[(x, z)] = 0
-
-        # Highway outer approaches & auxiliary taper zones + fences (Y = 0)
         quads = [
             (-1, 1, sw_off),
             (1, 1, se_on),
@@ -1897,23 +1884,41 @@ if heavymatics == 1 and draft == 0:
             (-1, -1, nw_on),
         ]
         r_aux_curb = z_merge + w_ramp
+
+        # Mainline Autobahn carriageway + median (|Z| <= r_hwy_curb) at Y = 0
+        for x in range(-hwy_half, hwy_half + 1):
+            for z in range(-r_hwy_curb, r_hwy_curb + 1):
+                trench_floor[(x, z)] = 0
+
+        # Per-quadrant exact footprint: retaining wall, climbing ramp, berm, perimeter fence, aux taper, and narrow stub
         for sx, sz, off in quads:
             _, x_crest, x_foot, x_gore, x_taper_end, x_return_end = quad_stations(
                 hwy_lanes, cross_lanes, ramp_lanes, ramp_style, ramp_grade, taper_len, clearance, off
             )
-            # Climbing ramp + S-curve + flat berm + outer perimeter fence: trench floor rises with ramp height h!
+            # Under the overpass bridge (a <= r_cross_curb): include retaining wall bay up to z_bridge + 1 at Y = 0
+            if ramp_style == 0:
+                for a in range(0, r_cross_curb + 1):
+                    x = sx * a
+                    for r in range(r_hwy_curb + 1, z_bridge + 2):
+                        trench_floor[(x, sz * r)] = 0
+
+            # Climbing ramp + S-curve + berm + perimeter fence: floor rises with ramp height h!
             for a in range(r_cross_curb + 1, x_gore):
                 h, zc = ramp_profile(a, hwy_lanes, cross_lanes, ramp_lanes, ramp_style, ramp_grade, taper_len, clearance, off)
                 zi = int(round(zc))
                 x = sx * a
-                # Cover from inner ramp edge all the way through outer curb + flat berm + perimeter fence!
-                r_lo = max(z_bridge + 1, zi - w_ramp) if h > 0 else (r_out_stripe + 1)
+                # In Tight Urban mode, dig out the retaining wall & pilaster bay (r_hwy_curb+1 .. z_ramp - w_ramp) down to Y=0!
+                if ramp_style == 0 and a <= x_foot:
+                    for r in range(r_hwy_curb + 1, z_ramp - w_ramp + 1):
+                        trench_floor[(x, sz * r)] = 0
+                r_lo = (zi - w_ramp) if h > 0 else (r_hwy_curb + 1)
                 r_hi = zi + w_ramp + dam_berm + (1 if noise_fence == 1 else 0)
                 for r in range(r_lo, r_hi + 1):
                     col = (x, sz * r)
                     if col not in trench_floor or h < trench_floor[col]:
                         trench_floor[col] = h
-            # Ground-level auxiliary lane, return taper, and highway stub + perimeter fence (Y = 0)
+
+            # Ground-level auxiliary lane, smooth return taper, and NARROW motorway stub (shrinks cleanly with motorway!)
             for a in range(x_gore, hwy_half + 1):
                 x = sx * a
                 if a <= x_taper_end:
@@ -1925,7 +1930,7 @@ if heavymatics == 1 and draft == 0:
                 else:
                     rc = r_hwy_curb
                 r_hi = rc + dam_berm + (1 if noise_fence == 1 else 0)
-                for r in range(z_bridge + 1, r_hi + 1):
+                for r in range(r_hwy_curb + 1, r_hi + 1):
                     trench_floor[(x, sz * r)] = 0
 
         # Ensure every actual iron_bars fence column is included at its exact sill height
@@ -1934,7 +1939,7 @@ if heavymatics == 1 and draft == 0:
             if col not in trench_floor or fh < trench_floor[col]:
                 trench_floor[col] = fh
 
-        # Also include the two crossroad intersection pads at Y = deck_h if ground > deck_h
+        # Crossroad approaches outside the bridge (at their local elevation ch)
         for z in range(-z_north, z_south + 1):
             a = abs(z)
             if a <= z_bridge:
@@ -1945,8 +1950,8 @@ if heavymatics == 1 and draft == 0:
                 if col not in trench_floor or ch < trench_floor[col]:
                     trench_floor[col] = ch
 
-        # Propagate flared 1:1 cut slopes outward from the trench perimeter (with trench_bench flat margin
-        # and a 2-block safety bench every 8 vertical lifts, matching CloverFlex/tools-dev/trench.py!)
+        # Propagate flared 1:1 cut slopes outward from the trench perimeter,
+        # keeping the motorway & crossroad external port ends OPEN (never sealing the ends with orange walls!)
         cuts = dict(trench_floor)
         front = {}
         for col in trench_floor:
@@ -1970,7 +1975,8 @@ if heavymatics == 1 and draft == 0:
                 for dx, dz in NEAR8:
                     nx = x + dx
                     nz = z + dz
-                    if abs(nx) > hwy_half + 32 or nz < -(z_north + 32) or nz > (z_south + 32):
+                    # Keep highway X-ends and crossroad Z-ends open!
+                    if abs(nx) > hwy_half or nz < -z_north or nz > z_south:
                         continue
                     k = (nx, nz)
                     if k in trench_floor:
@@ -1981,22 +1987,30 @@ if heavymatics == 1 and draft == 0:
                         nxt[k] = h
             front = nxt
 
-        # Emit DIG spans from cut floor up to natural ground surface (clipping below bridge deck if stacked!)
+        # Emit DIG spans from cut floor (Y = lo >= 0, NEVER cutting into Y=-1 subbase!) up to natural ground surface.
+        # On the overpass bridge, emit BOTH under-bridge DIG (0 .. deck_h - 3) AND above-bridge DIG (deck_h - 2 .. g)
+        # so zero terrain sits on top of the bridge deck!
         for col in cuts:
             x, z = col
             lo = cuts[col]
             g = surface_ground(x, z)
-            if lo > g:
-                continue
-            # Under the overpass bridge (including rounded wings), dig up to deck soffit (deck_h - 3)
-            if abs(z) <= z_bridge and abs(x) <= bridge_curb_x(z, r_cross_curb, z_bridge, bridge_style):
-                hi = min(g, deck_h - 3)
+            on_bridge_col = (
+                abs(z) <= z_bridge
+                and abs(x) <= max(
+                    bridge_curb_x(z, r_cross_curb, z_bridge, bridge_style),
+                    bridge_curb_x(z + (1 if z >= 0 else -1), r_cross_curb, z_bridge, bridge_style)
+                    if (bridge_style == 1 and abs(z) < z_bridge)
+                    else (r_cross_curb + bridge_flare(z_bridge, bridge_style) if bridge_style == 1 else r_cross_curb),
+                )
+            )
+            if on_bridge_col:
+                if lo <= min(g, deck_h - 3):
+                    add_row("DIG", lo, min(g, deck_h - 3), x, z)
+                if deck_h - 2 <= g:
+                    add_row("DIG", deck_h - 2, g, x, z)
             else:
-                hi = g
-            # If column is inside the highway/ramp footprint, dig down to subbase (lo - 1) where needed
-            dig_lo = lo - 1 if (col in trench_floor and lo == 0) else lo
-            if dig_lo <= hi:
-                add_row("DIG", dig_lo, hi, x, z)
+                if lo <= g:
+                    add_row("DIG", lo, g, x, z)
 
     # Coalesce horizontal X runs and adjacent Z rows into compact Heavymatic role_box volumes
     spans = {}
