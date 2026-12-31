@@ -195,7 +195,11 @@ for (x, y, z), is_post in fences.items():
         set_b(x, y + 1, z, deck)
         set_b(x, y + 2, z, deck)
     else:
-        bar_state = "minecraft:iron_bars[" + ",".join(sides) + "]"
+        # Emit ALL FOUR cardinal properties (true/false) so Vitruvius BlockStateTransform rotates iron_bars cleanly!
+        full_sides = []
+        for _dx, _dz, dname in DIRS4:
+            full_sides.append(dname + ("=true" if (dname + "=true") in sides else "=false"))
+        bar_state = "minecraft:iron_bars[" + ",".join(full_sides) + "]"
         set_b(x, y + 1, z, bar_state)
         set_b(x, y + 2, z, bar_state)
 
