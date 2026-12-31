@@ -43,3 +43,20 @@ These are acceptance tests for future work. The original live junction test cove
 ## Reusable agent request
 
 > Use the highway notebook and this runbook. First report the source asset, coordinate convention, movement table and assumptions for my reference. Build a linked editable HDA with stable controls and a lightweight layout mode. Run the regression matrix on a copy, fix failures and repeat. Deliver the source, preview, test evidence, untested cases and rollback location. Preserve other projects and leave the approved scene editable. Ask before publishing or writing permanent world blocks unless I already requested it.
+
+## What worked well (DiamondFlex case study)
+
+The first immediately usable LLM-authored procedural interchange (**DiamondFlex**, a straight urban diamond interchange with 4 parallel slip ramps) succeeded by pairing the runbook above with five habits:
+
+1. **Lock the contract before coding (/grill-me + /plan).** Resolve vertical separation, lane counts, crossroad behavior, retaining-wall vs. embankment mode, and marking style one decision at a time from reference imagery before writing any SOP code.
+2. **One shared geometry module (common.py) across modular SOP stages.** Splitting 
+oad_highway, 
+oad_crossroad, 
+oad_ramps, earthworks, arriers_lights, and heavy_groups while deriving every station, curb, bridge span, and gore offset from shared helpers prevented alignment drift across 2/1/1, 3/2/1, 4/2/2, Tight Urban, Sloped Embankment, and asymmetric offset presets.
+3. **Match the real kit schematics block-for-block.** Inspecting highway_assets.py, Inntal, MuenchenOst, and CloverFlex directly avoided generic-looking geometry:
+   - Keep the 3-block emergency safety lane (*Standstreifen*) on the Autobahn mainline, while placing white edge stripes flush against stone_brick_stairs gutter curbs on ramps and crossroads.
+   - Fence only the Autobahn mainline and Autobahn slip ramps — leave Bundesstraße / arterial crossroads unfenced.
+   - Reuse the authentic collum-H_01 (ov_h_frame) chamfered +-cross pier and flush underside cobblestone_stairs[half=top] bridge edge rounding instead of inventing protruding lips or mid-bars.
+   - Carry retaining-wall pilasters and stringcourse ledges continuously under the overpass bridge, give embankments a 2-block flat dam_berm before the 1:1 slope, and never place torches on top of railings.
+4. **Emit connected blockstates and test 3D lighting across every lane.** Explicitly computing 4-neighbor stone_brick_wall and iron_bars states in Python prevented disconnected posts in live .lasm assemblies. Running a 3D BFS light-flood assertion over every driving lane (including 4-lane outer lanes, gores, crossroad intersections, and hollow cavities) caught dark pockets automatically.
+5. **Tight visual + CLI iteration loop.** Combining a zero-dependency local verifier & PNG renderer (plan.png, gore_closeup.png, ridge_section.png, 384x384 preview.png), a 7-config Workbench CLI matrix, and direct linked installation into sp:New World let us converge from first draft to a production-ready asset (with rising-ramp & fence-inclusive Heavymatic trench excavation) in three focused visual passes.
