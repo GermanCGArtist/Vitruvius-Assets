@@ -604,6 +604,24 @@
         "storage",
         "station"
       ]
+    },
+    {
+      "id": "diamond_under_flex",
+      "name": "Diamond Under Flex",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "diamond_under_flex/diamond_under_flex.vgs",
+      "description": "Autobahn-over-Bundesstrasse procedural diamond interchange anchored at Autobahn Y=0, with an authentic cut-and-cover Bundesstrasse tunnel (smooth_stone ribs, recessed ceiling slabs, walkway curbs, wingwall portals, adjustable roof depth), descending retaining-wall ramp trenches, sloped/extendable Autobahn ends, continuous outer acoustic fencing, and trench-aware Heavymatics.",
+      "tags": [
+        "python",
+        "infrastructure",
+        "highway",
+        "interchange",
+        "diamond",
+        "tunnel",
+        "autobahn",
+        "parametric"
+      ]
     }
   ]
 }
