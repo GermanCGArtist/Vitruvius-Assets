@@ -2284,9 +2284,10 @@ for sz in [-1, 1]:
         ch = cross_y_at(z, hwy_lanes, ramp_lanes, ramp_style, cross_approach, clearance, cross_depth, cross_north_y, cross_south_y)
         _, rtop = cross_tunnel_roof_y(ch, clearance, tunnel_roof_depth, False)
         for x in range(-(r_cross_curb + 2), r_cross_curb + 3):
+            is_portal_edge = (abs(x) == r_cross_curb + 2)
             for y in range(rtop + 1, 0):
-                geo.set(x, y, z, subbase)
-            geo.set(x, 0, z, verge)
+                geo.set(x, y, z, deck if is_portal_edge else subbase)
+            geo.set(x, 0, z, deck if is_portal_edge else verge)
             ground_hwy[(x, z)] = 0
 
 # 3. Forbidden zone for embankments: never bury lower roadways, tunnel bores, or open sunken ramp trenches
