@@ -4,6 +4,23 @@
   "description": "Procedural HDA generators (.vgs / .py) for Vitruvius & Liskov servers.",
   "assets": [
     {
+      "id": "highway_tunnel_flex",
+      "name": "Highway Tunnel Flex (Curved & Graded Twin/Single Bore)",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "highways/HighwayTunnelFlex/highway/HighwayTunnelFlex.vgs",
+      "description": "General straight, curved (-90..+90 deg), graded (Exit_Y), and custom-spline (Tunnel_Route) highway tunnel HDA matching Autobahn 2x twin-bore and Bundesstrasse single-bore kits: Deep Vaulted Arch & Low Ribbed Box, 4 grounded portals (oblique scarfed arch, curved canopy, stepped wingwalls, vented parapet), selectable DiamondFlex Plinth/Classic noise fences, independent per-portal dirt/grass crown & flank integration, continuous dams, and mountain-safe DIG/Clear_Trees Heavymatics.",
+      "tags": [
+        "python",
+        "highway",
+        "tunnel",
+        "autobahn",
+        "bundesstrasse",
+        "curved",
+        "heavymatics"
+      ]
+    },
+    {
       "id": "diamond_flex",
       "name": "DiamondFlex (Urban Diamond Interchange)",
       "category": "Infrastructure",

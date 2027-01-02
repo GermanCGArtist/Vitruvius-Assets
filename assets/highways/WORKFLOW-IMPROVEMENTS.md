@@ -58,7 +58,7 @@ High-leverage engine features identified while building and stress-testing **Can
 
 ---
 
-## 3. High-Impact Engine & Workflow Features (Lessons from Highway Tunnel Flex)
+## 4. High-Impact Engine & Workflow Features (Lessons from Highway Tunnel Flex)
 
 Building and iterating **Highway Tunnel Flex** against live forested mountains and asymmetric valleys surfaced six engine improvements that would eliminate the majority of manual trial-and-error in future terrain-hugging HDAs:
 
