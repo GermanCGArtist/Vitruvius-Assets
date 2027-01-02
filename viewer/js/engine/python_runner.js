@@ -320,6 +320,14 @@ class _HandlesShim:
         def _fn(*args, **kw): pass
         return _fn
 
+class _TerrainShim:
+    has_data = False
+    def loaded(self, x, z): return False
+    def solid_y(self, x, z): return None
+    def surface_y(self, x, z): return None
+    def water_y(self, x, z): return None
+    def stats(self, x0, z0, x1, z1): return None
+
 class _ValidationShim:
     def __init__(self, log): self._log = log
     def error(self, id="", title="", message="", *a, **kw):
@@ -368,6 +376,7 @@ def _v_run_node(code, g1_handle, geo1_items, geo1_groups, g2_handle, geo2_items,
         "geo1": g1_ro,
         "geo2": g2_ro,
         "curve1": None,
+        "terrain": _TerrainShim(),
         "guides": _GuidesShim(guide_log),
         "handles": _HandlesShim(),
         "validation": _ValidationShim(val_log),

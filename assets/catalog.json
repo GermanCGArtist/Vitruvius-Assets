@@ -622,6 +622,23 @@
         "autobahn",
         "parametric"
       ]
+    },
+    {
+      "id": "canal_hda",
+      "name": "Procedural Canal (1D & 2D)",
+      "category": "Infrastructure",
+      "engine": "python",
+      "file": "canal/canal_hda.vgs",
+      "description": "Material-efficient 1D straight and 2D XZ-routed canal (Curved Bend, S-Curve, T-Junction, X-Crossing, or drawn single/multi-branch Canal_Route with auto Corner_Fillet) featuring water flush at Y=0, extruded smooth_stone coping and vertical pilasters over recessed single-layer stone_bricks quay walls, 100% uniform stone_bricks floor, untouched natural Trench_Bench, extendable Heavymatic stepped DIG trench (up to 128 blocks), and 1.3km+ PyScript optimization.",
+      "tags": [
+        "python",
+        "infrastructure",
+        "canal",
+        "water",
+        "curve",
+        "heavymatics",
+        "parametric"
+      ]
     }
   ]
 }
